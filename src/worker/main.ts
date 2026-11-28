@@ -117,8 +117,6 @@ export default function activate(orca: OrcaWorkerApi): void {
     return result
   })
 
-  orca.panels.handle('tab.open', (input) => openTab(input?.workspaceId))
-
   orca.panels.handle('diff.openTab', async (input) => {
     const req = validDiffRequest(input)
     const git = await gitFor(req.root)

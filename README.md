@@ -19,20 +19,24 @@ a details pane with file diffs, and a right-click menu to rewrite history on a m
 - **Commit graph**: lanes colored per branch as in JetBrains IDEs (a branch based on another one, and
   each merged side branch, gets its own color), merges, ref labels (`origin & main`, tags, HEAD), commits not
   reachable from HEAD are dimmed.
-- **Filters**: text or hash (with regex `.*` and match case `Cc`), Branch, User, Date and Paths.
+- **Filters**: text or hash (with regex `.*` and match case `Cc`), Branch, User, Date and Paths. The
+  log opens on the current branch (HEAD); clear the Branch filter or click **Show all** for every branch.
 - **Branch tree**: Local, Remote and Tags; click a branch to show only its commits (click it again, or
   **Show all**, to see every branch; Ctrl+click to show several), double-click it or use its locate
   button to jump to its latest commit, right-click to check it out. The shown branches are highlighted.
   Branches named with slashes (`feature/auth`) are grouped in folders. Right-click a branch to check it
   out, merge it into the current branch, rebase the current branch onto it, rename or delete it.
-- **Status, Fetch and Push**: the toolbar shows the current branch, how many commits it is behind (↙)
-  and ahead (↗) of its upstream, and any rebase/merge in progress (click it to jump to HEAD). **Fetch**
-  runs `git fetch --all --prune`; **Push** lists the commits to send, lets you pick the remote and the
-  remote branch (publishing a new branch sets its upstream), and warns before a force push
-  (`--force-with-lease`) when the remote has commits you do not have.
+- **Fetch and Push**: right-click **Remote** (or a remote) in the branch tree for **Fetch All Remotes**,
+  which runs `git fetch --all --prune`. Right-click the current branch (or HEAD) for **Push**: it lists
+  the commits to send, lets you pick the remote and the remote branch (publishing a new branch sets its
+  upstream), and warns before a force push (`--force-with-lease`) when the remote has commits you do
+  not have.
 - **Safe checkout**: with uncommitted changes, choose to stash them first or carry them over.
 - **Details pane**: message, author, committer, refs and parents of the selected commit, and its changed
-  files as a folder tree (single-child folders joined, file counts, fold/unfold, expand/collapse all).
+  files as a folder tree drawn like Orca's Source Control: file type icons, status letters in Orca's git
+  colors, lines added and removed per file (single-child folders joined, file counts, fold/unfold,
+  expand/collapse all). When the log and details area (the branch pane not counted) is narrower than
+  768 pixels, the pane moves under the log.
 - **Diff viewer**: click a changed file (or press Enter on it) to open what the commit changed
   in its own editor tab, side by side or unified, with changed words highlighted. Toggle **Whole file** for full context,
   jump between changes with F7 / Shift+F7 and between files with Alt+↑ / Alt+↓. Where a tab cannot open
@@ -54,8 +58,7 @@ a details pane with file diffs, and a right-click menu to rewrite history on a m
 ## Where it shows
 
 - **Right sidebar panel** "Git Log": a compact layout that drops columns as the panel narrows.
-- **Editor tab**: run **Git Log: Open in Editor Tab** from the command palette (or click the ↗ button
-  in the panel) for the full-width layout with the branch tree. It opens a small anchor file,
+- **Editor tab**: run **Git Log: Open in Editor Tab** from the command palette for the full-width layout with the branch tree. It opens a small anchor file,
   `.orca-git-log.gitlog`, at the workspace root; the plugin adds it to `.git/info/exclude` so it never
   shows up as untracked. Diff tabs open similar files from a .orca-git-log/ folder (the newest 40
   are kept), excluded the same way.

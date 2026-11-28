@@ -16,7 +16,6 @@ const PREFS_KEY = `git-log.prefs.${MODE}`
 
 interface Prefs {
   branches: boolean
-  details: boolean
   regex: boolean
   matchCase: boolean
   branchesWidth: number
@@ -31,7 +30,6 @@ interface Prefs {
 
 const prefs: Prefs = {
   branches: MODE === 'editor',
-  details: true,
   regex: false,
   matchCase: false,
   branchesWidth: 220,
@@ -66,7 +64,9 @@ let loadError: string | null = null
 let choices: WorkspaceChoice[] = []
 /** Workspace named by the editor tab's document, whose repo has no focused workspace id. */
 let docWorkspaceId: string | null = null
-let filter: LogFilter = {}
+/** The log opens on the current branch; Show all lists every branch. */
+const DEFAULT_BRANCHES = ['HEAD']
+let filter: LogFilter = { branches: DEFAULT_BRANCHES }
 /** Select HEAD's commit once the log of a newly opened repository loads. */
 let selectHead = false
 const selected = new Set<string>()
@@ -84,13 +84,8 @@ const app = document.getElementById('app')!
 const searchInput = h('input', { placeholder: 'Text or hash', spellcheck: false, 'aria-label': 'Filter by text or hash' }) as HTMLInputElement
 const regexToggle = h('button', { class: `toggle${prefs.regex ? ' on' : ''}`, title: 'Regex' }, '.*')
 const caseToggle = h('button', { class: `toggle${prefs.matchCase ? ' on' : ''}`, title: 'Match case' }, 'Cc')
-const treeToggle = h('button', { class: 'tool', title: 'Show branches' }, icon('tree'))
-const detailsToggle = h('button', { class: 'tool', title: 'Show details' }, icon('details'))
+const treeToggle = h('button', { class: 'tool', title: 'Show branches' }, icon('sidebarLeft'))
 const refreshButton = h('button', { class: 'tool', title: 'Refresh' }, icon('refresh'))
-const fetchButton = h('button', { class: 'tool', title: 'Fetch all remotes' }, icon('fetch'))
-const pushButton = h('button', { class: 'tool', title: 'Push…' }, icon('push'))
-const statusChip = h('button', { class: 'status-chip', hidden: true })
-const tabButton = h('button', { class: 'tool', title: 'Open Git Log in an editor tab' }, icon('external'))
 
 const filterBar = createFilterBar({
   get filter() {
@@ -109,12 +104,7 @@ const toolbar = h(
   h('label', { class: 'search' }, icon('search'), searchInput, regexToggle, caseToggle),
   ...filterBar.elements,
   h('div', { class: 'spacer' }),
-  statusChip,
-  fetchButton,
-  pushButton,
-  refreshButton,
-  detailsToggle,
-  MODE === 'panel' ? tabButton : null
+  refreshButton
 )
 
 const bannerText = h('div', { class: 'text' })
@@ -153,18 +143,21 @@ app.append(toolbar, banner, h('div', { class: 'main' }, branchesPane, branchesSp
 
 function applyLayout(): void {
   branchesPane.style.display = branchesSplit.style.display = prefs.branches ? '' : 'none'
-  detailsPane.style.display = detailsSplit.style.display = prefs.details ? '' : 'none'
   treeToggle.classList.toggle('on', prefs.branches)
-  detailsToggle.classList.toggle('on', prefs.details)
   app.style.setProperty('--branches-w', `${prefs.branchesWidth}px`)
   app.style.setProperty('--details-w', `${prefs.detailsWidth}px`)
   app.style.setProperty('--details-h', `${prefs.detailsHeight}px`)
 }
 
-new ResizeObserver(() => {
-  app.classList.toggle('narrow', app.clientWidth < 640)
+/** Below this width of the log and details area (the branch pane excluded), details move under the log. */
+const DETAILS_BESIDE_MIN_WIDTH = 768
+
+const layoutObserver = new ResizeObserver(() => {
+  app.classList.toggle('narrow', center.clientWidth < DETAILS_BESIDE_MIN_WIDTH)
   renderRows()
-}).observe(app)
+})
+layoutObserver.observe(app)
+layoutObserver.observe(center)
 
 function dragSplitter(splitter: HTMLElement, onMove: (dx: number, dy: number, start: Prefs) => void): void {
   splitter.addEventListener('mousedown', (event) => {
@@ -447,41 +440,7 @@ async function loadRefs(): Promise<void> {
     showBanner(`Could not read branches: ${errorMessage(error)}`, 'error')
   }
   renderTree()
-  renderStatus()
   filterBar.update()
-}
-
-const count = (n: number) => (n > 99 ? '99+' : String(n))
-
-/** The toolbar chip: current branch, commits to pull ↙ / push ↗, and any operation in progress. */
-function renderStatus(): void {
-  const head = refs?.head ?? repo?.head
-  statusChip.hidden = !repo || !head?.hash
-  if (!repo || !head?.hash) return
-  const status = refs?.status
-  const operation = refs?.operation ?? repo.operation
-  statusChip.replaceChildren()
-  append(statusChip, [
-    icon('branch'),
-    h('span', { class: 'status-name' }, head.branch ?? `detached at ${shortHash(head.hash)}`),
-    status?.behind ? h('span', { class: 'behind' }, `↙${count(status.behind)}`) : null,
-    status?.ahead ? h('span', { class: 'ahead' }, `↗${count(status.ahead)}`) : null,
-    operation ? h('span', { class: 'operation' }, operation.toUpperCase()) : null
-  ])
-  statusChip.title = [
-    repo.root,
-    head.branch
-      ? status?.upstream
-        ? `${head.branch} tracks ${status.upstream}: ${status.ahead} to push, ${status.behind} to pull${status.behind ? ' (Fetch first to be sure)' : ''}`
-        : `${head.branch} tracks no remote branch: Push publishes it`
-      : 'HEAD is detached',
-    operation ? `A ${operation} is in progress` : '',
-    'Click to select the current commit'
-  ]
-    .filter(Boolean)
-    .join('\n')
-  pushButton.disabled = !head.branch
-  pushButton.title = head.branch ? `Push ${head.branch}…` : 'Check out a branch to push it'
 }
 
 let refreshing: Promise<void> | null = null
@@ -518,7 +477,7 @@ function setRepo(next: RepoInfo): void {
     selected.clear()
     anchor = cursor = -1
     selectHead = true
-    filter = { ...filter, branches: [] }
+    filter = { ...filter, branches: DEFAULT_BRANCHES }
     viewport.scrollTop = 0
     document.title = `Git Log: ${next.name}`
     void api.watch(next.root).catch(() => undefined)
@@ -555,7 +514,6 @@ async function start(): Promise<void> {
       loadError = result.reason
       recompute()
       renderTree()
-      renderStatus()
       renderRows()
       renderPlaceholder(detailsPane, '')
     }
@@ -648,7 +606,8 @@ function renderTree(): void {
             : [full]
         applyFilter({ branches: next })
       },
-      menu: (event, ref) => branchMenu(event, ref)
+      menu: (event, ref) => branchMenu(event, ref),
+      remotesMenu: (event) => remotesMenu(event)
     },
     treeSearch.value
   )
@@ -677,6 +636,15 @@ function branchMenu(event: MouseEvent, ref: BranchRef & { kind: 'local' | 'remot
         : { label: 'Checkout Revision', icon: 'checkout', disabled: ref.kind === 'head', run: () => void checkout(ref.hash) },
     { label: `New Branch from '${ref.name}'…`, icon: 'branch', run: () => void newBranch(ref.hash) }
   ]
+  if (current || ref.kind === 'head') {
+    entries.push('separator', {
+      label: onBranch ? `Push '${onBranch}'…` : 'Push…',
+      icon: 'push',
+      disabled: !onBranch,
+      hint: 'HEAD is detached: check out a branch to push it',
+      run: () => void pushBranch()
+    })
+  }
   if (branch) {
     entries.push(
       'separator',
@@ -709,6 +677,10 @@ function branchMenu(event: MouseEvent, ref: BranchRef & { kind: 'local' | 'remot
     { label: 'Copy Name', icon: 'copy', run: () => copyText(ref.name) }
   )
   showMenu(event.clientX, event.clientY, entries)
+}
+
+function remotesMenu(event: MouseEvent): void {
+  showMenu(event.clientX, event.clientY, [{ label: 'Fetch All Remotes', icon: 'fetch', run: () => void fetchAll() }])
 }
 
 /** Checks out `target`, asking first what to do with uncommitted changes. */
@@ -968,7 +940,6 @@ let detailsTimer: ReturnType<typeof setTimeout> | undefined
 let detailsToken = 0
 function updateDetails(): void {
   clearTimeout(detailsTimer)
-  if (!prefs.details) return
   const hashes = selectedHashes()
   if (!repo || !hashes.length) {
     renderPlaceholder(detailsPane, repo ? 'Select a commit to see its details.' : '')
@@ -982,9 +953,11 @@ function updateDetails(): void {
       select: (hash: string) => void jumpTo(hash),
       openDiff: (files: FileChange[], index: number) => void showDiff(root, hashes[0], files, index)
     }
-    const tooMany = hashes.length > 200 ? 'Select at most 200 commits to see the files they changed.' : null
-    renderMany(detailsPane, commits, tooMany, host)
-    if (tooMany) return
+    if (hashes.length > 200) {
+      renderMany(detailsPane, commits, 'Select at most 200 commits to see the files they changed.', host)
+      return
+    }
+    // The previous tree stays until the new one replaces it, so the two can be compared.
     detailsTimer = setTimeout(async () => {
       let files: FileChange[] | string
       try {
@@ -1247,27 +1220,7 @@ treeToggle.addEventListener('click', () => {
   savePrefs()
   applyLayout()
 })
-detailsToggle.addEventListener('click', () => {
-  prefs.details = !prefs.details
-  savePrefs()
-  applyLayout()
-  updateDetails()
-})
 refreshButton.addEventListener('click', () => void refreshAll())
-fetchButton.addEventListener('click', () => void fetchAll())
-pushButton.addEventListener('click', () => void pushBranch())
-statusChip.addEventListener('click', () => {
-  const hash = refs?.head.hash ?? repo?.head.hash
-  if (hash) void jumpTo(hash)
-})
-tabButton.addEventListener('click', async () => {
-  try {
-    const result = await api.openTab(repo?.workspaceId)
-    if (!result.ok) showBanner(result.reason ?? 'Could not open the editor tab.', 'error')
-  } catch (error) {
-    showBanner(errorMessage(error), 'error')
-  }
-})
 
 orca.plugin.on('repo.changed', ({ root }: { root: string }) => {
   if (root === repo?.root) scheduleRefresh()

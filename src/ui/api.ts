@@ -58,8 +58,6 @@ export const api = {
   check: (root: string, kind: RewriteKind, hashes: string[]): Promise<CheckResult> =>
     orca.plugin.request('action.check', { root, kind, hashes }, LONG),
   run: (root: string, action: ActionRequest): Promise<ActionResult> => orca.plugin.request('action.run', { root, action }, LONG),
-  openTab: (workspaceId?: string | null): Promise<{ ok: boolean; reason?: string }> =>
-    orca.plugin.request('tab.open', workspaceId ? { workspaceId } : {}),
   openDiffTab: (request: DiffTabRequest): Promise<{ ok: boolean; reason?: string }> => orca.plugin.request('diff.openTab', request)
 }
 

@@ -1,4 +1,4 @@
-import type { BranchRef, BranchStatus, CommitDetails, CommitRow, FileChange, LogFilter, LogPage, RefsResult } from '../shared/protocol.ts'
+import type { BranchRef, CommitDetails, CommitRow, FileChange, LogFilter, LogPage, RefsResult } from '../shared/protocol.ts'
 import type { Git } from './git.ts'
 import { operationInProgress } from './rebase.ts'
 
@@ -122,18 +122,8 @@ export function parseRefs(stdout: string): Pick<RefsResult, 'locals' | 'remotes'
   return { locals, remotes, tags }
 }
 
-/** The current branch's upstream and how far it is ahead of / behind it. */
-export async function readStatus(git: Git): Promise<BranchStatus> {
-  const upstream = await git.run(['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{upstream}'])
-  const name = upstream.ok ? upstream.stdout.trim() : ''
-  if (!name) return { upstream: null, ahead: 0, behind: 0 }
-  const counts = await git.run(['rev-list', '--left-right', '--count', 'HEAD...@{upstream}', '--'])
-  const [ahead, behind] = counts.ok ? counts.stdout.trim().split(/\s+/).map(Number) : [0, 0]
-  return { upstream: name, ahead: ahead || 0, behind: behind || 0 }
-}
-
 export async function readRefs(git: Git): Promise<RefsResult> {
-  const [refs, head, users, me, status, operation] = await Promise.all([
+  const [refs, head, users, me, operation] = await Promise.all([
     git.out([
       'for-each-ref',
       '--format=%(refname)%1f%(objectname)%1f%(*objectname)%1f%(upstream:short)',
@@ -144,14 +134,12 @@ export async function readRefs(git: Git): Promise<RefsResult> {
     readHead(git),
     git.run(['log', '--branches', '--remotes', '--format=%an', '-n5000']),
     git.run(['config', 'user.name']),
-    readStatus(git),
     operationInProgress(git)
   ])
   const names = new Set<string>()
   if (users.ok) for (const name of users.stdout.split(/\r?\n/)) if (name.trim()) names.add(name.trim())
   return {
     head,
-    status,
     operation,
     ...parseRefs(refs),
     users: [...names].sort((a, b) => a.localeCompare(b)),
@@ -176,12 +164,63 @@ export function parseNameStatus(stdout: string): FileChange[] {
   return files
 }
 
-/** The files `hash` changed against its first parent (everything, for a root commit). */
+type LineCounts = { added: number; removed: number }
+
+/** Lines added and removed by path (the new path of a rename); binary files have no entry. */
+export function parseNumstat(stdout: string): Map<string, LineCounts> {
+  const tokens = stdout.split('\0')
+  const counts = new Map<string, LineCounts>()
+  for (let i = 0; i < tokens.length; ) {
+    const [added, removed, path] = tokens[i++].split('\t')
+    if (removed === undefined) continue
+    // A rename leaves the path empty: its old and new paths follow as tokens of their own.
+    const target = path || tokens[(i += 2) - 1]
+    if (added !== '-') counts.set(target, { added: Number(added), removed: Number(removed) })
+  }
+  return counts
+}
+
+const withCounts = (files: FileChange[], counts: Map<string, LineCounts>) => files.map((file) => ({ ...file, ...counts.get(file.path) }))
+
+/** The files `hash` changed against its first parent (everything, for a root commit), with line counts. */
 async function changesOf(git: Git, hash: string, parents: string[]): Promise<FileChange[]> {
-  const diff = parents.length
-    ? await git.run(['diff', '--name-status', '-z', '-M', parents[0], hash, '--'])
-    : await git.run(['diff-tree', '--no-commit-id', '-r', '-M', '--name-status', '-z', '--root', hash, '--'])
-  return diff.ok ? parseNameStatus(diff.stdout) : []
+  const args = (format: string[]) =>
+    parents.length
+      ? ['diff', ...format, '-z', '-M', parents[0], hash, '--']
+      : ['diff-tree', '--no-commit-id', '-r', '-M', ...format, '-z', '--root', hash, '--']
+  const [names, numbers] = await Promise.all([git.run(args(['--name-status'])), git.run(args(['--numstat', '--no-textconv']))])
+  if (!names.ok) return []
+  const files = parseNameStatus(names.stdout)
+  return numbers.ok ? withCounts(files, parseNumstat(numbers.stdout)) : files
+}
+
+/** Past this many files of one range, counting the whole range is cheaper than passing every path. */
+const MAX_COUNT_PATHS = 200
+
+/** Adds line counts to files of a selection, one `git diff` per distinct base..tip range. */
+async function addSelectionCounts(git: Git, files: FileChange[]): Promise<FileChange[]> {
+  const ranges = new Map<string, FileChange[]>()
+  for (const file of files) {
+    const key = `${file.base} ${file.tip}`
+    ranges.set(key, [...(ranges.get(key) ?? []), file])
+  }
+  const counts = new Map<FileChange, LineCounts>()
+  const entries = [...ranges.values()]
+  for (let i = 0; i < entries.length; i += 8) {
+    await Promise.all(
+      entries.slice(i, i + 8).map(async (group) => {
+        const paths = group.length > MAX_COUNT_PATHS ? [] : group.flatMap((f) => [...(f.oldPath ? [f.oldPath] : []), f.path]).map((p) => `:(literal)${p}`)
+        const diff = await git.run(['diff', '--numstat', '--no-textconv', '-z', '-M', group[0].base!, group[0].tip!, '--', ...paths])
+        if (!diff.ok) return
+        const byPath = parseNumstat(diff.stdout)
+        for (const file of group) {
+          const found = byPath.get(file.path)
+          if (found) counts.set(file, found)
+        }
+      })
+    )
+  }
+  return files.map((file) => ({ ...file, ...counts.get(file) }))
 }
 
 /** The tree of a repository with no files, the base of a root commit's changes. */
@@ -222,7 +261,7 @@ export async function readSelectionFiles(git: Git, hashes: string[]): Promise<Fi
     const status = added ? 'A' : entry.last === 'D' ? 'D' : entry.oldPath ? 'R' : 'M'
     files.push({ status, path, ...(entry.oldPath && status === 'R' ? { oldPath: entry.oldPath } : {}), base: entry.base, tip: entry.tip })
   }
-  return files.sort((a, b) => a.path.localeCompare(b.path))
+  return addSelectionCounts(git, files.sort((a, b) => a.path.localeCompare(b.path)))
 }
 
 export async function readDetails(git: Git, hash: string): Promise<CommitDetails> {

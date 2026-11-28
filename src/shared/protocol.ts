@@ -28,19 +28,8 @@ export interface BranchRef {
   upstream?: string
 }
 
-/** Where the current branch stands against its upstream. */
-export interface BranchStatus {
-  /** Short upstream name (origin/main), or null when the branch tracks nothing. */
-  upstream: string | null
-  /** Commits to push. */
-  ahead: number
-  /** Commits to pull. */
-  behind: number
-}
-
 export interface RefsResult {
   head: { branch: string | null; hash: string | null }
-  status: BranchStatus
   operation: RepoInfo['operation']
   locals: BranchRef[]
   remotes: BranchRef[]
@@ -87,6 +76,9 @@ export interface FileChange {
   /** For a multi-commit selection: the file is diffed from ase (a commit, or the empty tree) to 	ip. */
   base?: string
   tip?: string
+  /** Lines added and removed; absent for binary files. */
+  added?: number
+  removed?: number
 }
 
 export interface CommitDetails {
@@ -230,7 +222,6 @@ declare module 'orca' {
     'repo.dirty': { input: { root: string }; output: { files: string[] } }
     'selection.files': { input: { root: string; hashes: string[] }; output: { files: FileChange[] } }
     'action.run': { input: { root: string; action: ActionRequest }; output: ActionResult }
-    'tab.open': { input: { workspaceId?: string }; output: { ok: boolean; reason?: string } }
     'diff.openTab': { input: DiffTabRequest; output: { ok: boolean; reason?: string } }
   }
   interface PluginPanelEvents {

@@ -42,9 +42,7 @@ export const ICONS = {
   expandAll: stroke('M5 6l3-3 3 3M5 10l3 3 3-3'),
   collapseAll: stroke('M5 3l3 3 3-3M5 13l3-3 3 3'),
   close: stroke('M4 4l8 8M12 4l-8 8'),
-  tree: stroke('M2.5 3h11M2.5 3v10M2.5 8h4M2.5 13h4M9 8h4.5M9 13h4.5'),
-  details: `<rect x="2" y="2.5" width="12" height="11" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.2"/>${stroke('M9.5 2.5v11')}`,
-  external: stroke('M9 2.5h4.5V7M13.5 2.5 7.5 8.5M12 9.5v3.5h-9.5v-9.5H6'),
+  sidebarLeft: `<rect x="2" y="2.5" width="12" height="11" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.2"/>${stroke('M6.5 2.5v11')}`,
   folder: stroke('M2 4.5h4l1.5 1.5H14v7H2z'),
   file: stroke('M4 2h5l3 3v9H4zM9 2v3h3'),
   up: stroke('M8 13V3M4 7l4-4 4 4'),
@@ -68,7 +66,6 @@ export const ICONS = {
   patch: stroke('M4 2h5l3 3v9H4zM9 2v3h3M6.5 8h3M8 6.5v3M6.5 11.5h3'),
   fetch: stroke('M8 2v8M4.5 6.5 8 10l3.5-3.5M3 13.5h10'),
   push: stroke('M8 11V3M4.5 6.5 8 3l3.5 3.5M3 13.5h10'),
-  pull: stroke('M8 3v10M4.5 9.5 8 13l3.5-3.5'),
   merge: `<circle cx="4.5" cy="3.5" r="1.5" fill="none" stroke="currentColor" stroke-width="1.2"/><circle cx="4.5" cy="12.5" r="1.5" fill="none" stroke="currentColor" stroke-width="1.2"/><circle cx="11.5" cy="8" r="1.5" fill="none" stroke="currentColor" stroke-width="1.2"/>${stroke('M4.5 5v6M4.5 5c0 3 2.5 3 5.5 3')}`,
   trash: stroke('M2.5 4h11M6 4V2.5h4V4M4 4l.7 9.5h6.6L12 4'),
   stash: stroke('M2.5 6.5h11v7h-11zM4 4h8M5.5 2h5M6 9.5h4')

@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { after, test } from 'node:test'
 import { checkRewrite, runAction } from './actions.ts'
 import { createGit } from './git.ts'
-import { readDetails, readLogPage, readRefs, readSelectionFiles } from './log.ts'
+import { parseNumstat, readDetails, readLogPage, readRefs, readSelectionFiles } from './log.ts'
 import { checkPush } from './push.ts'
 import { readFileDiff } from './diff.ts'
 import { createPatch } from './patch.ts'
@@ -178,8 +178,13 @@ test('log pages, filters, refs and details', async () => {
   assert.deepEqual(refs.users, ['Tester'])
   const details = await readDetails(git, hashes[1])
   assert.equal(details.message, 'c2\n\nbody 2')
-  assert.deepEqual(details.files, [{ status: 'A', path: 'f2.txt' }])
+  assert.deepEqual(details.files, [{ status: 'A', path: 'f2.txt', added: 1, removed: 0 }])
   assert.deepEqual(details.branches, ['main'])
+})
+
+test('numstat counts follow renames to their new path and skip binary files', () => {
+  const counts = parseNumstat('-\t-\tbin.dat\x002\t1\t\x00old.txt\x00new.txt\x003\t0\tsrc/a.ts\x00')
+  assert.deepEqual([...counts], [['new.txt', { added: 2, removed: 1 }], ['src/a.ts', { added: 3, removed: 0 }]])
 })
 
 test('an empty repository has an empty log', async () => {
@@ -263,7 +268,7 @@ test('diff tab anchors are named after the file and commit, with the folder when
   rmSync(dir, { recursive: true, force: true })
 })
 
-test('push sends HEAD, publishes the branch and reports ahead/behind', async () => {
+test('push sends HEAD, publishes the branch and lists the commits the remote lacks', async () => {
   const { root } = repo(2)
   const remote = mkdtempSync(join(tmpdir(), 'git-log-remote-'))
   dirs.push(remote)
@@ -280,8 +285,6 @@ test('push sends HEAD, publishes the branch and reports ahead/behind', async () 
   writeFileSync(join(root, 'f3.txt'), '3\n')
   sh(root, 'add', '.')
   sh(root, 'commit', '-q', '-m', 'c3')
-  const refs = await readRefs(git)
-  assert.deepEqual(refs.status, { upstream: 'origin/main', ahead: 1, behind: 0 })
   const next = await checkPush(git)
   assert.ok(next.ok)
   assert.equal(next.publish, false)
@@ -340,6 +343,7 @@ test('selection files span the selected commits, with a diff per file range', as
   const selection = await readSelectionFiles(git, [c4, hashes[1]])
   assert.deepEqual(selection.map((f) => [f.status, f.path]), [['M', 'f1.txt'], ['A', 'f2.txt']])
   const f1 = selection[0]
+  assert.deepEqual([f1.added, f1.removed, selection[1].added, selection[1].removed], [1, 0, 1, 0])
   assert.equal(f1.base, hashes[2])
   assert.equal(f1.tip, c4)
   const diff = await readFileDiff(git, c4, 'f1.txt', undefined, false, { base: f1.base!, tip: f1.tip! })

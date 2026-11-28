@@ -6,6 +6,19 @@ The commit graph now colors its lines per branch, as JetBrains IDEs do: a branch
 branch, and each side branch merged into it, gets its own color, so you can see where one branch
 ends and the next begins. A branch keeps its color while you scroll, and main or master always uses
 the first color. A single click on a changed file now opens its diff; before, it took a double-click.
+The changed files look like Orca's Source Control tree: file type icons, status letters in Orca's git
+colors, and the lines added and removed per file. The details pane now moves below the log when the
+log and details area is narrower than 768 pixels (before, 640 pixels of the whole panel); an open
+branch pane no longer counts toward that width. While you change a multi-commit selection, the
+changed files tree stays visible until the new one replaces it, instead of flashing a loading
+message, so you can compare the two. The log now opens on the current branch (HEAD); Show all lists
+every branch. The branch tree uses Orca's folder icons, and selected and hovered rows, toggles and
+menus use Orca's grey hover and selection fill instead of blue, without the bar on the left of the
+shown branch. The toolbar is simpler: the branch status chip, the Fetch and Push buttons, the details
+pane toggle (the pane is now always shown) and the editor tab button are gone. Fetch All Remotes is
+in the right-click menu of the Remote group, Push in the menu of the current branch, and the editor
+tab opens from the Git Log: Open in Editor Tab command. The branch pane button has a new icon.
+Scroll bars are now as slim as in Orca's own panels.
 
 ## 0.3.2 — 2026-11-28
 

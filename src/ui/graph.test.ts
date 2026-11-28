@@ -4,6 +4,7 @@ import { computeGraph, graphSvg } from './graph.ts'
 import { reachableFrom, refLabels, relativeDate } from './format.ts'
 import { changedRange, changeStarts, splitRows } from './diffmodel.ts'
 import { buildFileTree } from './filetree.ts'
+import { fileIconName } from './fileicons.ts'
 
 const row = (hash: string, ...parents: string[]) => ({ hash, parents })
 
@@ -111,4 +112,11 @@ test('changed files group into folders, joining single-child folder chains', () 
   const tree = buildFileTree(['app/core/src/main/java/A.java', 'app/core/src/main/resources/META-INF/x', 'app/core/src/test/java/ATest.java', 'README.md'])
   const names = (d: typeof tree): unknown => [d.name, d.count, d.dirs.map(names), d.files]
   assert.deepEqual(names(tree), ['', 4, [['app/core/src', 3, [['main', 2, [['java', 1, [], [0]], ['resources/META-INF', 1, [], [1]]], []], ['test/java', 1, [], [2]]], []]], [3]])
+})
+
+test('file icons follow Orca: known names first, then the extension, else a plain file', () => {
+  assert.deepEqual(
+    ['src/App.tsx', 'package.json', 'README.md', 'config/app.json', '.env.local', 'Dockerfile.dev', 'dist.tar.gz', '.gitignore', 'notes', 'docs/a.PNG'].map(fileIconName),
+    ['file-code', 'file-box', 'file-text', 'file-braces', 'file-lock', 'file-cog', 'file-archive', 'file-sliders', 'file', 'file-image']
+  )
 })

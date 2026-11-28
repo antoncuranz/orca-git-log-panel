@@ -1,5 +1,6 @@
 import type { BranchRef, RefsResult } from '../shared/protocol.ts'
 import { h, icon } from './dom.ts'
+import { lucideIcon } from './fileicons.ts'
 import { groupRemotes } from './format.ts'
 
 export interface BranchesHost {
@@ -13,6 +14,8 @@ export interface BranchesHost {
   /** Click: show only this ref (again: show all); additive (Ctrl/Cmd+click) adds or removes it. */
   toggleFilter(full: string, additive: boolean): void
   menu(event: MouseEvent, ref: BranchRef & { kind: 'local' | 'remote' | 'tag' | 'head' }): void
+  /** Right-click on the Remote group or one remote. */
+  remotesMenu(event: MouseEvent): void
 }
 
 export function renderBranches(container: HTMLElement, host: BranchesHost, query: string): void {
@@ -25,22 +28,28 @@ export function renderBranches(container: HTMLElement, host: BranchesHost, query
   const rows: HTMLElement[] = []
   const matches = (name: string) => !q || name.toLowerCase().includes(q)
 
-  const group = (id: string, label: string, depth: number, count: number, folder = false) => {
+  const group = (id: string, label: string, depth: number, count: number, folder = false, onMenu?: (event: MouseEvent) => void) => {
     const open = q !== '' || !host.collapsed.has(id)
     rows.push(
       h(
         'div',
         {
-          class: 'node-row group',
+          class: `node-row group${open ? '' : ' folded'}`,
           style: `padding-left:${4 + depth * 14}px`,
           onclick: () => {
             if (host.collapsed.has(id)) host.collapsed.delete(id)
             else host.collapsed.add(id)
             host.onCollapse()
-          }
+          },
+          oncontextmenu: onMenu
+            ? (event: MouseEvent) => {
+                event.preventDefault()
+                onMenu(event)
+              }
+            : undefined
         },
-        h('span', { class: 'twisty' }, icon(open ? 'chevronDown' : 'chevronRight')),
-        folder ? icon('folder', 'ic-folder') : null,
+        lucideIcon('chevron-down', 'twisty'),
+        folder ? lucideIcon(open ? 'folder-open' : 'folder', 'ic-folder') : null,
         h('span', { class: 'label' }, label),
         h('span', { class: 'count' }, String(count))
       )
@@ -129,9 +138,9 @@ export function renderBranches(container: HTMLElement, host: BranchesHost, query
   }
 
   const remotes = refs.remotes.filter((r) => matches(r.name))
-  if (remotes.length && group('remote', 'Remote', 0, remotes.length)) {
+  if (remotes.length && group('remote', 'Remote', 0, remotes.length, false, host.remotesMenu)) {
     for (const [remote, list] of groupRemotes(remotes)) {
-      if (group(`remote/${remote}`, remote, 1, list.length)) {
+      if (group(`remote/${remote}`, remote, 1, list.length, false, host.remotesMenu)) {
         nested(list.map((ref) => ({ ref, rest: ref.name.slice(remote.length + 1) })), `remote/${remote}`, 2, 'remote')
       }
     }

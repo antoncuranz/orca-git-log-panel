@@ -1,9 +1,12 @@
 import type { CommitDetails, CommitRow, FileChange } from '../shared/protocol.ts'
 import { h, icon } from './dom.ts'
+import { fileIconName, lucideIcon } from './fileicons.ts'
 import { buildFileTree, type DirNode } from './filetree.ts'
 import { fullDate, shortHash, STATUS_NAMES } from './format.ts'
 
-const INDENT = 16
+// Same steps as Orca's Source Control tree: 12px per level, files 12px further in than folders.
+const INDENT = 12
+const FILE_OFFSET = 12
 /** Folders the user folded, by path; kept while moving between commits. */
 const foldedDirs = new Set<string>()
 
@@ -17,6 +20,12 @@ export function renderPlaceholder(container: HTMLElement, text: string): void {
   container.replaceChildren(h('div', { class: 'section muted' }, text))
 }
 
+function lineCounts(file: FileChange): HTMLElement | null {
+  const added = file.added ? h('span', { class: 'added' }, `+${file.added.toLocaleString()}`) : null
+  const removed = file.removed ? h('span', { class: 'removed' }, `-${file.removed.toLocaleString()}`) : null
+  return added || removed ? h('span', { class: 'line-counts' }, added, added && removed ? ' ' : null, removed) : null
+}
+
 /** The changed files as a foldable folder tree; a click (or Enter) opens `files[index]`'s diff. */
 function filesSection(files: FileChange[], note: string | null, openDiff: (index: number) => void): HTMLElement {
   const fileRow = (index: number, depth: number) => {
@@ -25,8 +34,8 @@ function filesSection(files: FileChange[], note: string | null, openDiff: (index
     return h(
       'div',
       {
-        class: `file openable st-${letter}`,
-        style: `padding-left:${depth * INDENT + 18}px`,
+        class: `file change openable st-${letter}`,
+        style: `padding-left:${depth * INDENT + FILE_OFFSET}px`,
         tabindex: '0',
         title: `${STATUS_NAMES[letter] ?? f.status}: ${f.oldPath ? `${f.oldPath} → ` : ''}${f.path}\nClick to show the changes`,
         onclick: () => openDiff(index),
@@ -36,8 +45,9 @@ function filesSection(files: FileChange[], note: string | null, openDiff: (index
           openDiff(index)
         }
       },
-      icon('file'),
+      lucideIcon(fileIconName(f.path), 'file-icon'),
       h('span', { class: 'name' }, f.path.slice(f.path.lastIndexOf('/') + 1)),
+      lineCounts(f),
       h('span', { class: 'status-letter' }, letter)
     )
   }
@@ -54,11 +64,17 @@ function filesSection(files: FileChange[], note: string | null, openDiff: (index
       const children = h('div', { class: 'dir-children' }, ...renderDir(sub, depth + 1))
       const row = h(
         'div',
-        { class: 'file folder', style: `padding-left:${depth * INDENT}px`, tabindex: '0', title: sub.path },
-        icon('chevronDown', 'twisty'),
-        icon('folder'),
+        {
+          class: 'file change folder',
+          style: `padding-left:${depth * INDENT}px`,
+          tabindex: '0',
+          title: `${sub.path}\n${sub.count} file${sub.count === 1 ? '' : 's'} changed`
+        },
+        lucideIcon('chevron-down', 'twisty'),
+        lucideIcon('folder', 'folder-closed'),
+        lucideIcon('folder-open', 'folder-open'),
         h('span', { class: 'name' }, sub.name),
-        h('span', { class: 'count' }, `${sub.count} file${sub.count === 1 ? '' : 's'}`)
+        h('span', { class: 'count' }, String(sub.count))
       )
       const folder = { path: sub.path, row, children }
       folders.push(folder)
@@ -94,17 +110,17 @@ function filesSection(files: FileChange[], note: string | null, openDiff: (index
   )
 }
 
-/** Several commits: the files they changed together, then the commits. `files` is null while loading. */
+/** Several commits: the files they changed together (or why they are not shown), then the commits. */
 export function renderMany(
   container: HTMLElement,
   commits: CommitRow[],
-  files: FileChange[] | string | null,
+  files: FileChange[] | string,
   host: Pick<DetailsHost, 'select'> & { openDiff(files: FileChange[], index: number): void }
 ): void {
   container.replaceChildren(
     Array.isArray(files)
       ? filesSection(files, '(in the selected commits)', (index) => host.openDiff(files, index))
-      : h('div', { class: 'section muted' }, files ?? 'Loading the changed files…'),
+      : h('div', { class: 'section muted' }, files),
     h(
       'div',
       { class: 'section' },
