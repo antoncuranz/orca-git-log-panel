@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.0 — 2026-11-28
+
+The commit graph now colors its lines per branch, as JetBrains IDEs do: a branch based on another
+branch, and each side branch merged into it, gets its own color, so you can see where one branch
+ends and the next begins. A branch keeps its color while you scroll, and main or master always uses
+the first color. A single click on a changed file now opens its diff; before, it took a double-click.
+
 ## 0.3.2 — 2026-11-28
 
 The diff viewer now follows Orca's configured editor font family and updates live when the editor

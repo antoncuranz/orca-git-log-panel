@@ -17,7 +17,7 @@ export function renderPlaceholder(container: HTMLElement, text: string): void {
   container.replaceChildren(h('div', { class: 'section muted' }, text))
 }
 
-/** The changed files as a foldable folder tree; double-click (or Enter) opens `files[index]`'s diff. */
+/** The changed files as a foldable folder tree; a click (or Enter) opens `files[index]`'s diff. */
 function filesSection(files: FileChange[], note: string | null, openDiff: (index: number) => void): HTMLElement {
   const fileRow = (index: number, depth: number) => {
     const f = files[index]
@@ -28,8 +28,8 @@ function filesSection(files: FileChange[], note: string | null, openDiff: (index
         class: `file openable st-${letter}`,
         style: `padding-left:${depth * INDENT + 18}px`,
         tabindex: '0',
-        title: `${STATUS_NAMES[letter] ?? f.status}: ${f.oldPath ? `${f.oldPath} → ` : ''}${f.path}\nDouble-click to show the changes`,
-        ondblclick: () => openDiff(index),
+        title: `${STATUS_NAMES[letter] ?? f.status}: ${f.oldPath ? `${f.oldPath} → ` : ''}${f.path}\nClick to show the changes`,
+        onclick: () => openDiff(index),
         onkeydown: (event: KeyboardEvent) => {
           if (event.key !== 'Enter') return
           event.preventDefault()

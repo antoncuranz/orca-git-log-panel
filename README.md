@@ -16,7 +16,8 @@ a details pane with file diffs, and a right-click menu to rewrite history on a m
 
 ## Features
 
-- **Commit graph**: colored lanes, merges, ref labels (`origin & main`, tags, HEAD), commits not
+- **Commit graph**: lanes colored per branch as in JetBrains IDEs (a branch based on another one, and
+  each merged side branch, gets its own color), merges, ref labels (`origin & main`, tags, HEAD), commits not
   reachable from HEAD are dimmed.
 - **Filters**: text or hash (with regex `.*` and match case `Cc`), Branch, User, Date and Paths.
 - **Branch tree**: Local, Remote and Tags; click a branch to show only its commits (click it again, or
@@ -32,7 +33,7 @@ a details pane with file diffs, and a right-click menu to rewrite history on a m
 - **Safe checkout**: with uncommitted changes, choose to stash them first or carry them over.
 - **Details pane**: message, author, committer, refs and parents of the selected commit, and its changed
   files as a folder tree (single-child folders joined, file counts, fold/unfold, expand/collapse all).
-- **Diff viewer**: double-click a changed file (or press Enter on it) to open what the commit changed
+- **Diff viewer**: click a changed file (or press Enter on it) to open what the commit changed
   in its own editor tab, side by side or unified, with changed words highlighted. Toggle **Whole file** for full context,
   jump between changes with F7 / Shift+F7 and between files with Alt+↑ / Alt+↓. Where a tab cannot open
   (no local workspace), it shows over the log instead and Esc closes it.

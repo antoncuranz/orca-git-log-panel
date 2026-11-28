@@ -9,9 +9,10 @@ const row = (hash: string, ...parents: string[]) => ({ hash, parents })
 
 test('a straight history stays in lane 0 with one color', () => {
   const graph = computeGraph([row('c', 'b'), row('b', 'a'), row('a')])
-  assert.deepEqual(graph.map((g) => [g.lane, g.color, g.width]), [[0, 0, 1], [0, 0, 1], [0, 0, 1]])
+  const color = graph[0].color
+  assert.deepEqual(graph.map((g) => [g.lane, g.color, g.width]), [[0, color, 1], [0, color, 1], [0, color, 1]])
   assert.deepEqual(graph[0].incoming, [])
-  assert.deepEqual(graph[1].incoming, [{ lane: 0, color: 0 }])
+  assert.deepEqual(graph[1].incoming, [{ lane: 0, color }])
   assert.deepEqual(graph[2].outgoing, [])
 })
 
@@ -31,7 +32,42 @@ test('a merge forks a lane for the second parent and joins it back at the fork p
 test('two branch tips get their own lanes, and freed lanes are reused', () => {
   const graph = computeGraph([row('x', 'a'), row('y', 'a'), row('a', 'r'), row('z', 'r'), row('r')])
   assert.deepEqual(graph.map((g) => g.lane), [0, 1, 0, 1, 0])
-  assert.ok(graphSvg(graph[0], { head: true }).includes('class="node head c0"'))
+  assert.ok(graphSvg(graph[0], { head: true }).includes(`class="node head c${graph[0].color}"`))
+})
+
+test('stacked branches and merged side branches each get their own color, like JetBrains IDEs', () => {
+  const ref = (hash: string, refs: string[], ...parents: string[]) => ({ hash, parents, refs })
+  // feature/b (b2, b1) is based on feature/a (a2, a1), which is based on main (m2, which merged s1).
+  const graph = computeGraph([
+    ref('b2', ['refs/heads/feature/b'], 'b1'),
+    ref('b1', [], 'a2'),
+    ref('a2', ['refs/heads/feature/a', 'refs/remotes/origin/feature/a'], 'a1'),
+    ref('a1', [], 'm2'),
+    ref('m2', ['refs/heads/main', 'refs/remotes/origin/main'], 'm1', 's1'),
+    ref('s1', [], 'm1'),
+    ref('m1', [], 'r'),
+    ref('r', [])
+  ])
+  const [b2, b1, a2, a1, m2, s1, m1, r] = graph.map((g) => g.color)
+  assert.equal(m2, 0, 'the trunk keeps the first color')
+  assert.deepEqual([m1, r], [m2, m2])
+  assert.equal(a1, a2)
+  assert.equal(b1, b2)
+  assert.notEqual(a2, m2)
+  assert.notEqual(b2, a2)
+  assert.notEqual(s1, m2)
+  assert.deepEqual(graph.map((g) => g.lane), [0, 0, 0, 0, 0, 1, 0, 0])
+  // The fork edge from a1 down to m2 keeps feature/a's color, and the merge edge to s1 takes s1's.
+  assert.equal(graph[3].outgoing[0].color, a1)
+  assert.equal(graph[4].outgoing[1].color, s1)
+  assert.equal(graph[5].outgoing[0].color, s1)
+})
+
+test('a branch color depends on its name, not on the commits loaded around it', () => {
+  const tip = (name: string) => ({ hash: 'x', parents: ['y'], refs: [`refs/heads/${name}`] })
+  const one = computeGraph([tip('feature/a'), row('y', 'z'), row('z')])[0].color
+  const two = computeGraph([row('w', 'x'), tip('feature/a'), row('y')])[1].color
+  assert.equal(one, two)
 })
 
 test('relative dates', () => {
