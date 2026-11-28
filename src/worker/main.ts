@@ -9,6 +9,7 @@ import { checkPush } from './push.ts'
 import { focusedWorkspace, resolveRepo, toplevel, type ListedWorkspace, type Workspace } from './repo.ts'
 import { readFileDiff } from './diff.ts'
 import { DIFF_DIR, pickWorkspace, validDiffRequest, writeDiffAnchor } from './difftab.ts'
+import { openNativeDiff } from './nativediff.ts'
 import { createPatch } from './patch.ts'
 import { watchRepo, type RepoWatcher } from './watch.ts'
 
@@ -127,6 +128,7 @@ export default function activate(orca: OrcaWorkerApi): void {
       if ('reason' in focused) return { ok: false, reason: focused.reason }
       workspace = focused
     }
+    if (await openNativeDiff(orca, git, workspace, req)) return { ok: true }
     const path = writeDiffAnchor(workspace.path, req)
     await exclude(git, req.root, `${DIFF_DIR}/`)
     await orca.host.call('editor.open', { workspaceId: workspace.id, path })

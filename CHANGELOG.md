@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.0 — 2026-11-28
+
+On an Orca that offers the plugin method `editor.openCommitDiff` (host API 1.11), clicking a changed
+file now opens it in Orca's own diff tab, with syntax highlighting, Orca's editor theme and line
+comments, instead of the plugin's diff view. A multi-commit selection opens as one diff from before
+the oldest selected change to the newest. Older Orca versions, and workspaces whose folder is not the
+repository root, keep the plugin's diff view.
+
 ## 0.4.0 — 2026-11-28
 
 The commit graph now colors its lines per branch, as JetBrains IDEs do: a branch based on another

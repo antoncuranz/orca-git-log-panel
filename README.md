@@ -41,7 +41,9 @@ a details pane with file diffs, and a right-click menu to rewrite history on a m
   in its own editor tab, side by side or unified, with changed words highlighted. Toggle **Whole file** for full context,
   jump between changes with F7 / Shift+F7 and between files with Alt+↑ / Alt+↓. Where a tab cannot open
   (no local workspace), it shows over the log instead and Esc closes it.
-  Merge commits are compared with their first parent.
+  Merge commits are compared with their first parent. On an Orca that offers the plugin method
+  `editor.openCommitDiff` (host API 1.11), the file opens in Orca's own diff tab instead, with syntax
+  highlighting and line comments; a multi-commit selection shows as one diff there too.
 - **Multi-select**: click, Ctrl/⌘-click, Shift-click, arrows, Page Up/Down, Home/End, Ctrl+A. The details
   pane then lists every file the selected commits change, and its diff spans the whole selection.
 - **Right-click menu** with icons (or Shift+F10):
