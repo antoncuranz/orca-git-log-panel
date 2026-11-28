@@ -188,8 +188,8 @@ textarea {
   border: 1px solid var(--input);
   border-radius: 5px;
   background: color-mix(in srgb, var(--bg) 70%, var(--muted));
-  flex: 0 1 260px;
-  min-width: 120px;
+  flex: 0 1 195px;
+  min-width: 90px;
   margin-right: 4px;
 }
 
