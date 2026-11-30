@@ -10,7 +10,7 @@ import { createFilterBar } from './filters.ts'
 import { reachableFrom, refLabels, relativeDate, fullDate, shortHash } from './format.ts'
 import { computeGraph, graphSvg, ROW_HEIGHT, type GraphRow } from './graph.ts'
 import { showMenu, type MenuEntry } from './menu.ts'
-import { commitFolders, readLogView, writeLogView, type SavedLogView } from './log-view-storage.ts'
+import { readFileTree, readLogView, writeLogView, type FileTreeState, type SavedLogView } from './log-view-storage.ts'
 
 const MODE = document.body.dataset.mode === 'editor' ? 'editor' : 'panel'
 const PREFS_KEY = `git-log.prefs.${MODE}`
@@ -71,6 +71,7 @@ let filter: LogFilter = { branches: DEFAULT_BRANCHES }
 /** Select HEAD's commit once the log of a newly opened repository loads. */
 let selectHead = false
 let viewKey: string | null = null
+let fileTree: FileTreeState | null = null
 const selected = new Set<string>()
 let anchor = -1
 let cursor = -1
@@ -362,7 +363,9 @@ function renderRows(): void {
     if (hasMore && last >= rows.length) {
       children.push(h('div', { class: 'loading-more', style: `top:${rows.length * ROW_HEIGHT}px` }, h('div', { class: 'spin' })))
     }
-    sizer.replaceChildren(...children)
+    if (sizer.childNodes.length !== children.length || children.some((child, i) => !child.isEqualNode(sizer.childNodes[i]))) {
+      sizer.replaceChildren(...children)
+    }
     renderEmpty()
     if (hasMore && !loading && !loadError && last >= rows.length - 40) void loadMore()
   })
@@ -415,7 +418,7 @@ async function reloadLog(keepCount = false, restore?: SavedLogView): Promise<voi
     renderRows()
     clearTimeout(detailsTimer)
     ++detailsToken
-    renderPlaceholder(detailsPane, '')
+    showDetailsPlaceholder('')
     return
   }
   loading = false
@@ -512,11 +515,12 @@ function setRepo(next: RepoInfo): void {
   let restore: SavedLogView | undefined
   if (!same) {
     restore = readLogView(key)
+    fileTree = readFileTree(MODE, next.root, key, restore?.hashes[0])
     selected.clear()
     restore?.hashes.forEach((hash) => selected.add(hash))
     clearTimeout(detailsTimer)
     ++detailsToken
-    renderPlaceholder(detailsPane, '')
+    showDetailsPlaceholder('')
     anchor = cursor = -1
     selectHead = !restore
     filter = { ...(restore?.filter ?? { branches: DEFAULT_BRANCHES }), regex: prefs.regex, matchCase: prefs.matchCase }
@@ -555,6 +559,7 @@ async function start(): Promise<void> {
     else {
       repo = null
       viewKey = null
+      fileTree = null
       ++loadToken
       rows = []
       refs = null
@@ -1095,12 +1100,26 @@ async function openFileDiff(
 
 let detailsTimer: ReturnType<typeof setTimeout> | undefined
 let detailsToken = 0
+let detailsSnapshot: string | undefined
+
+function showDetailsWhenChanged(data: unknown[], render: () => void): void {
+  const snapshot = JSON.stringify(data)
+  if (snapshot === detailsSnapshot) return
+  render()
+  detailsSnapshot = snapshot
+}
+
+function showDetailsPlaceholder(message: string): void {
+  showDetailsWhenChanged(['placeholder', message], () => renderPlaceholder(detailsPane, message))
+}
+
 function updateDetails(): void {
   clearTimeout(detailsTimer)
   const token = ++detailsToken
   const hashes = selectedHashes()
-  if (!repo || !hashes.length) {
-    renderPlaceholder(detailsPane, repo ? 'Select a commit to see its details.' : '')
+  const folders = fileTree
+  if (!repo || !folders || !hashes.length) {
+    showDetailsPlaceholder(repo ? 'Select a commit to see its details.' : '')
     return
   }
   const root = repo.root
@@ -1108,11 +1127,14 @@ function updateDetails(): void {
   if (hashes.length > 1) {
     const commits = hashes.map((hash) => rows[indexByHash.get(hash)!]).filter(Boolean)
     const host = {
+      folders,
       select: (hash: string) => void jumpTo(hash),
       openDiff: (files: FileChange[], index: number, preview: boolean) => showDiff(root, hashes[0], files, index, preview)
     }
+    const showMany = (files: FileChange[] | string) =>
+      showDetailsWhenChanged([key, 'selection', commits, files], () => renderMany(detailsPane, commits, files, host))
     if (hashes.length > 200) {
-      renderMany(detailsPane, commits, 'Select at most 200 commits to see the files they changed.', host)
+      showMany('Select at most 200 commits to see the files they changed.')
       return
     }
     // The previous tree stays until the new one replaces it, so the two can be compared.
@@ -1123,21 +1145,22 @@ function updateDetails(): void {
       } catch (error) {
         files = errorMessage(error)
       }
-      if (token === detailsToken) renderMany(detailsPane, commits, files, host)
+      if (token === detailsToken) showMany(files)
     }, 150)
     return
   }
   detailsTimer = setTimeout(async () => {
     try {
       const details = await api.details(root, hashes[0])
-      if (token === detailsToken)
-        renderDetails(detailsPane, details, {
+      if (token === detailsToken) {
+        showDetailsWhenChanged([key, 'commit', details], () => renderDetails(detailsPane, details, {
           select: (hash) => void jumpTo(hash),
           openDiff: (index, preview) => showDiff(root, details.hash, details.files, index, preview),
-          folders: commitFolders(key, details.hash)
-        })
+          folders
+        }))
+      }
     } catch (error) {
-      if (token === detailsToken) renderPlaceholder(detailsPane, errorMessage(error))
+      if (token === detailsToken) showDetailsPlaceholder(errorMessage(error))
     }
   }, 80)
 }

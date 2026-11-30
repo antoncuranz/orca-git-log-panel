@@ -30,16 +30,19 @@ export function writeLogView(key: string, view: SavedLogView): void {
   write(`git-log.selection.${key}`, view)
 }
 
-export function commitFolders(key: string | null, hash: string): { folded: Set<string>; save(): void } {
-  const storageKey = `git-log.file-tree.${key}`
-  const readTrees = () => read<[string, string[]][]>(storageKey) ?? []
-  const folded = new Set(readTrees().find(([commit]) => commit === hash)?.[1])
-  return {
-    folded,
-    save() {
-      const previous = readTrees().filter(([commit]) => commit !== hash)
-      if (folded.size) previous.unshift([hash, [...folded]])
-      write(storageKey, previous.slice(0, 40))
-    }
+export interface FileTreeState {
+  folded: Set<string>
+  save(): void
+}
+
+export function readFileTree(mode: string, root: string, previousViewKey: string, selectedHash?: string): FileTreeState {
+  const key = `git-log.folded-folders.${JSON.stringify([mode, root])}`
+  let paths = read<string[]>(key)
+  if (!paths) {
+    const previous = read<[string, string[]][]>(`git-log.file-tree.${previousViewKey}`)
+    paths = previous?.find(([commit]) => commit === selectedHash)?.[1] ?? previous?.[0]?.[1]
+    if (paths) write(key, paths)
   }
+  const folded = new Set(paths)
+  return { folded, save: () => write(key, [...folded]) }
 }
