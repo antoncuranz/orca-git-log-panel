@@ -3,20 +3,16 @@ import { h, icon } from './dom.ts'
 import { fileIconName, lucideIcon } from './fileicons.ts'
 import { buildFileTree, type DirNode } from './filetree.ts'
 import { fullDate, shortHash, STATUS_NAMES } from './format.ts'
+import type { FileTreeState } from './log-view-storage.ts'
 
 // Same steps as Orca's Source Control tree: 12px per level, files 12px further in than folders.
 const INDENT = 12
 const FILE_OFFSET = 12
-type FolderState = {
-  folded: Set<string>
-  save(): void
-}
-
 export interface DetailsHost {
   select(hash: string): void
   /** Shows the changes of `d.files[index]`. */
   openDiff(index: number, preview: boolean): void
-  folders: FolderState
+  folders: FileTreeState
 }
 
 export function renderPlaceholder(container: HTMLElement, text: string): void {
@@ -30,8 +26,8 @@ function lineCounts(file: FileChange): HTMLElement | null {
 }
 
 /** The changed files as a foldable folder tree; a click (or Enter) opens `files[index]`'s diff. */
-function filesSection(files: FileChange[], note: string | null, openDiff: DetailsHost['openDiff'], foldersState?: FolderState): HTMLElement {
-  const foldedDirs = foldersState?.folded ?? new Set<string>()
+function filesSection(files: FileChange[], note: string | null, openDiff: DetailsHost['openDiff'], foldersState: FileTreeState): HTMLElement {
+  const foldedDirs = foldersState.folded
   const fileRow = (index: number, depth: number) => {
     const f = files[index]
     const letter = f.status[0] ?? 'M'
@@ -58,13 +54,17 @@ function filesSection(files: FileChange[], note: string | null, openDiff: Detail
       h('span', { class: 'status-letter' }, letter)
     )
   }
-  const folders: { path: string; row: HTMLElement; children: HTMLElement }[] = []
+  const folders: { paths: string[]; row: HTMLElement; children: HTMLElement }[] = []
+  const renderFolded = ({ paths, row, children }: (typeof folders)[number]) => {
+    const folded = paths.some((path) => foldedDirs.has(path))
+    row.classList.toggle('folded', folded)
+    row.setAttribute('aria-expanded', String(!folded))
+    children.hidden = folded
+  }
   const setFolded = (folder: (typeof folders)[number], folded: boolean) => {
-    if (folded) foldedDirs.add(folder.path)
-    else foldedDirs.delete(folder.path)
-    folder.row.classList.toggle('folded', folded)
-    folder.row.setAttribute('aria-expanded', String(!folded))
-    folder.children.hidden = folded
+    if (folded) foldedDirs.add(folder.paths[0])
+    else folder.paths.forEach((path) => foldedDirs.delete(path))
+    renderFolded(folder)
   }
   const renderDir = (dir: DirNode, depth: number): HTMLElement[] => [
     ...dir.dirs.map((sub) => {
@@ -83,13 +83,20 @@ function filesSection(files: FileChange[], note: string | null, openDiff: Detail
         h('span', { class: 'name' }, sub.name),
         h('span', { class: 'count' }, String(sub.count))
       )
-      const folder = { path: sub.path, row, children }
+      // A compact row represents every folder in its joined name.
+      let prefix = sub.path.slice(0, sub.path.length - sub.name.length)
+      const paths = sub.name.split('/').map((part) => {
+        const path = prefix + part
+        prefix = path + '/'
+        return path
+      })
+      const folder = { paths, row, children }
       folders.push(folder)
       const changeFolded = (folded: boolean) => {
         setFolded(folder, folded)
-        foldersState?.save()
+        foldersState.save()
       }
-      const toggle = () => changeFolded(!foldedDirs.has(sub.path))
+      const toggle = () => changeFolded(!children.hidden)
       row.addEventListener('click', toggle)
       row.addEventListener('keydown', (event) => {
         if (event.key === 'Enter' || event.key === ' ') toggle()
@@ -98,7 +105,7 @@ function filesSection(files: FileChange[], note: string | null, openDiff: Detail
         else return
         event.preventDefault()
       })
-      setFolded(folder, foldedDirs.has(sub.path))
+      renderFolded(folder)
       return h('div', null, row, children)
     }),
     ...dir.files.map((index) => fileRow(index, depth))
@@ -106,7 +113,7 @@ function filesSection(files: FileChange[], note: string | null, openDiff: Detail
   const rows = renderDir(buildFileTree(files.map((f) => f.path)), 0)
   const foldAll = (folded: boolean) => {
     folders.forEach((folder) => setFolded(folder, folded))
-    foldersState?.save()
+    foldersState.save()
   }
   const treeTools = folders.length
     ? h(
@@ -129,11 +136,11 @@ export function renderMany(
   container: HTMLElement,
   commits: CommitRow[],
   files: FileChange[] | string,
-  host: Pick<DetailsHost, 'select'> & { openDiff(files: FileChange[], index: number, preview: boolean): void }
+  host: Pick<DetailsHost, 'select' | 'folders'> & { openDiff(files: FileChange[], index: number, preview: boolean): void }
 ): void {
   container.replaceChildren(
     Array.isArray(files)
-      ? filesSection(files, '(in the selected commits)', (index, preview) => host.openDiff(files, index, preview))
+      ? filesSection(files, '(in the selected commits)', (index, preview) => host.openDiff(files, index, preview), host.folders)
       : h('div', { class: 'section muted' }, files),
     h(
       'div',

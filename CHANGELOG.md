@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.1 — 2026-11-30
+
+Git Log keeps changed-file folders collapsed as you move between commits, select a range, and
+return from another tab. Refreshing an unchanged log or file tree keeps its rows in place so the
+first click registers even when a refresh finishes during it.
+
 ## 0.6.0 — 2026-11-30
 
 Git Log remembers your selected commits, filters and collapsed folders when you switch sidebar tabs. On Orca builds that support commit previews, click a commit or changed file to reuse an italic diff tab, or double-click it to keep it open. Drag across the log to select a range of commits, and use Open file in Orca's commit diff to jump to a file in the current checkout. Context menus now match Orca's menus, and toolbar buttons show a pointer cursor.
