@@ -9,7 +9,7 @@ import { checkPush } from './push.ts'
 import { focusedWorkspace, resolveRepo, toplevel, type ListedWorkspace, type Workspace } from './repo.ts'
 import { readFileDiff } from './diff.ts'
 import { DIFF_DIR, pickWorkspace, validDiffRequest, writeDiffAnchor } from './difftab.ts'
-import { openNativeDiff } from './nativediff.ts'
+import { openNativeCommit, openNativeDiff, supportsCommitPreviews } from './nativediff.ts'
 import { createPatch } from './patch.ts'
 import { watchRepo, type RepoWatcher } from './watch.ts'
 
@@ -116,6 +116,16 @@ export default function activate(orca: OrcaWorkerApi): void {
     const result = await runAction(await gitFor(root), action)
     orca.panels.post('repo.changed', { root })
     return result
+  })
+
+  orca.panels.handle('commit.openTab', async (req) => {
+    if (!supportsCommitPreviews(orca)) return { ok: false }
+    if (typeof req?.root !== 'string' || typeof req.hash !== 'string' || !/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(req.hash)) {
+      throw new Error('Invalid commit diff request.')
+    }
+    const { workspaces } = (await orca.host.call('workspace.list', {})) as { workspaces: ListedWorkspace[] }
+    const workspace = pickWorkspace(workspaces, req.root, req.workspaceId)
+    return { ok: workspace ? await openNativeCommit(orca, workspace, req) : false }
   })
 
   orca.panels.handle('diff.openTab', async (input) => {

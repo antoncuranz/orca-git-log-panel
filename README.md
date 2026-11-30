@@ -37,15 +37,19 @@ a details pane with file diffs, and a right-click menu to rewrite history on a m
   colors, lines added and removed per file (single-child folders joined, file counts, fold/unfold,
   expand/collapse all). When the log and details area (the branch pane not counted) is narrower than
   768 pixels, the pane moves under the log.
-- **Diff viewer**: click a changed file (or press Enter on it) to open what the commit changed
+- **Diff viewer**: on Orca builds that offer `editor.openCommitChanges`, click a commit or changed file
+  to open a replaceable preview diff. Double-click it or press Enter to keep the diff open. Use
+  **Open file** in Orca's individual commit diff to jump to the file in the current checkout.
+  On older builds, click a changed file to open what the commit changed
   in its own editor tab, side by side or unified, with changed words highlighted. Toggle **Whole file** for full context,
   jump between changes with F7 / Shift+F7 and between files with Alt+↑ / Alt+↓. Where a tab cannot open
   (no local workspace), it shows over the log instead and Esc closes it.
   Merge commits are compared with their first parent. On an Orca that offers the plugin method
   `editor.openCommitDiff` (host API 1.11), the file opens in Orca's own diff tab instead, with syntax
   highlighting and line comments; a multi-commit selection shows as one diff there too.
-- **Multi-select**: click, Ctrl/⌘-click, Shift-click, arrows, Page Up/Down, Home/End, Ctrl+A. The details
-  pane then lists every file the selected commits change, and its diff spans the whole selection.
+- **Selection**: click, drag, Ctrl/⌘-click, Shift-click, arrows, Page Up/Down, Home/End, Ctrl+A. The details
+  pane lists the files changed by the selection. Your selection, filters and collapsed folders are
+  restored when you switch back to Git Log.
 - **Right-click menu** with icons (or Shift+F10):
   - Copy Revision Number (Ctrl+C), Cherry-Pick, Create Patch… (`git format-patch` of the selection,
     oldest first, saved to a file or copied to the clipboard)

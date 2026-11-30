@@ -7,13 +7,16 @@ import { fullDate, shortHash, STATUS_NAMES } from './format.ts'
 // Same steps as Orca's Source Control tree: 12px per level, files 12px further in than folders.
 const INDENT = 12
 const FILE_OFFSET = 12
-/** Folders the user folded, by path; kept while moving between commits. */
-const foldedDirs = new Set<string>()
+type FolderState = {
+  folded: Set<string>
+  save(): void
+}
 
 export interface DetailsHost {
   select(hash: string): void
   /** Shows the changes of `d.files[index]`. */
-  openDiff(index: number): void
+  openDiff(index: number, preview: boolean): void
+  folders: FolderState
 }
 
 export function renderPlaceholder(container: HTMLElement, text: string): void {
@@ -27,7 +30,8 @@ function lineCounts(file: FileChange): HTMLElement | null {
 }
 
 /** The changed files as a foldable folder tree; a click (or Enter) opens `files[index]`'s diff. */
-function filesSection(files: FileChange[], note: string | null, openDiff: (index: number) => void): HTMLElement {
+function filesSection(files: FileChange[], note: string | null, openDiff: DetailsHost['openDiff'], foldersState?: FolderState): HTMLElement {
+  const foldedDirs = foldersState?.folded ?? new Set<string>()
   const fileRow = (index: number, depth: number) => {
     const f = files[index]
     const letter = f.status[0] ?? 'M'
@@ -38,11 +42,14 @@ function filesSection(files: FileChange[], note: string | null, openDiff: (index
         style: `padding-left:${depth * INDENT + FILE_OFFSET}px`,
         tabindex: '0',
         title: `${STATUS_NAMES[letter] ?? f.status}: ${f.oldPath ? `${f.oldPath} → ` : ''}${f.path}\nClick to show the changes`,
-        onclick: () => openDiff(index),
+        onclick: (event: MouseEvent) => {
+          if (event.detail <= 1) openDiff(index, true)
+        },
+        ondblclick: () => openDiff(index, false),
         onkeydown: (event: KeyboardEvent) => {
           if (event.key !== 'Enter') return
           event.preventDefault()
-          openDiff(index)
+          openDiff(index, false)
         }
       },
       lucideIcon(fileIconName(f.path), 'file-icon'),
@@ -78,12 +85,16 @@ function filesSection(files: FileChange[], note: string | null, openDiff: (index
       )
       const folder = { path: sub.path, row, children }
       folders.push(folder)
-      const toggle = () => setFolded(folder, !foldedDirs.has(sub.path))
+      const changeFolded = (folded: boolean) => {
+        setFolded(folder, folded)
+        foldersState?.save()
+      }
+      const toggle = () => changeFolded(!foldedDirs.has(sub.path))
       row.addEventListener('click', toggle)
       row.addEventListener('keydown', (event) => {
         if (event.key === 'Enter' || event.key === ' ') toggle()
-        else if (event.key === 'ArrowLeft') setFolded(folder, true)
-        else if (event.key === 'ArrowRight') setFolded(folder, false)
+        else if (event.key === 'ArrowLeft') changeFolded(true)
+        else if (event.key === 'ArrowRight') changeFolded(false)
         else return
         event.preventDefault()
       })
@@ -93,7 +104,10 @@ function filesSection(files: FileChange[], note: string | null, openDiff: (index
     ...dir.files.map((index) => fileRow(index, depth))
   ]
   const rows = renderDir(buildFileTree(files.map((f) => f.path)), 0)
-  const foldAll = (folded: boolean) => folders.forEach((folder) => setFolded(folder, folded))
+  const foldAll = (folded: boolean) => {
+    folders.forEach((folder) => setFolded(folder, folded))
+    foldersState?.save()
+  }
   const treeTools = folders.length
     ? h(
         'span',
@@ -115,11 +129,11 @@ export function renderMany(
   container: HTMLElement,
   commits: CommitRow[],
   files: FileChange[] | string,
-  host: Pick<DetailsHost, 'select'> & { openDiff(files: FileChange[], index: number): void }
+  host: Pick<DetailsHost, 'select'> & { openDiff(files: FileChange[], index: number, preview: boolean): void }
 ): void {
   container.replaceChildren(
     Array.isArray(files)
-      ? filesSection(files, '(in the selected commits)', (index) => host.openDiff(files, index))
+      ? filesSection(files, '(in the selected commits)', (index, preview) => host.openDiff(files, index, preview))
       : h('div', { class: 'section muted' }, files),
     h(
       'div',
@@ -145,7 +159,7 @@ export function renderDetails(container: HTMLElement, d: CommitDetails, host: De
     h('span', null, i ? ', ' : '', h('a', { class: 'hash-link mono', title: p, onclick: () => host.select(p) }, shortHash(p)))
   )
   container.replaceChildren(
-    filesSection(d.files, d.parents.length > 1 ? '(vs. first parent)' : null, (index) => host.openDiff(index)),
+    filesSection(d.files, d.parents.length > 1 ? '(vs. first parent)' : null, host.openDiff, host.folders),
 
     h(
       'div',

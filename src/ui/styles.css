@@ -143,8 +143,11 @@ textarea {
   border-radius: 4px;
   background: transparent;
   color: var(--fg);
-  cursor: default;
   white-space: nowrap;
+}
+
+.tool:enabled {
+  cursor: pointer;
 }
 
 .tool:hover {
@@ -535,6 +538,7 @@ textarea {
 
 .row {
   position: absolute;
+  user-select: none;
   left: 0;
   right: 0;
   height: var(--row-h);
@@ -1032,13 +1036,32 @@ textarea {
   box-shadow: 0 8px 24px rgb(0 0 0 / 35%);
 }
 
+.menu {
+  --menu-border: rgb(255 255 255 / 9%);
+  --menu-shadow: 0 12px 32px rgb(0 0 0 / 45%);
+  --menu-highlight: rgb(255 255 255 / 14%);
+  min-width: 11rem;
+  padding: 6px;
+  border-color: var(--menu-border);
+  border-radius: 12px;
+  box-shadow: var(--menu-shadow);
+  outline: none;
+}
+
+:root.light .menu {
+  --menu-border: rgb(0 0 0 / 7%);
+  --menu-shadow: 0 1px 2px rgb(0 0 0 / 4%), 0 8px 24px rgb(0 0 0 / 8%);
+  --menu-highlight: rgb(0 0 0 / 8%);
+}
+
 .menu-item {
   display: flex;
   align-items: center;
-  gap: 18px;
-  height: 26px;
-  padding: 0 10px;
-  border-radius: 4px;
+  gap: 8px;
+  padding: 5px 10px;
+  border-radius: var(--radius);
+  font-size: 13px;
+  line-height: 16px;
   white-space: nowrap;
   cursor: default;
 }
@@ -1051,13 +1074,14 @@ textarea {
 
 .menu-item .menu-icon {
   display: inline-flex;
-  width: 16px;
-  margin-right: -10px;
-  opacity: 0.85;
+  flex: 0 0 15px;
+  color: var(--muted-fg);
 }
 
-.menu-item.disabled .menu-icon {
-  opacity: 0.45;
+.menu-item .menu-icon svg {
+  width: 15px;
+  height: 15px;
+  stroke-width: 1.5;
 }
 
 .menu-item .shortcut {
@@ -1066,8 +1090,7 @@ textarea {
 }
 
 .menu-item.active:not(.disabled) {
-  background: var(--accent);
-  color: var(--accent-fg);
+  background: var(--menu-highlight);
 }
 
 .menu-item.active:not(.disabled) .shortcut {
@@ -1075,8 +1098,7 @@ textarea {
 }
 
 .menu-item.disabled {
-  color: var(--muted-fg);
-  opacity: 0.6;
+  opacity: 0.4;
 }
 
 .menu-sep {
