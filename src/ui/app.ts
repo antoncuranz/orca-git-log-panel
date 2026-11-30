@@ -385,11 +385,18 @@ async function reloadLog(keepCount = false, restore?: SavedLogView): Promise<voi
   loading = true
   loadError = null
   if (!keepCount) {
+    finishCommitDrag(false)
     rows = []
     recompute()
   }
   renderRows()
+  if (keepCount && dragStart) await dragStart.finished
+  if (token !== loadToken) return
+
   const limit = keepCount && rows.length > 300 ? Math.min(rows.length, 2000) : undefined
+  let nextRows: CommitRow[] = []
+  let nextHasMore = false
+  let error: string | null = null
   try {
     let page = await api.page(root, logFilter, 0, limit)
     if (token !== loadToken) return
@@ -406,23 +413,31 @@ async function reloadLog(keepCount = false, restore?: SavedLogView): Promise<voi
         missing.delete(commit.hash)
       }
     }
-    rows = commits
-    hasMore = page.hasMore && page.commits.length > 0
-  } catch (error) {
-    if (token !== loadToken) return
-    rows = []
-    hasMore = false
-    loadError = errorMessage(error)
-    loading = false
-    recompute()
+    nextRows = commits
+    nextHasMore = page.hasMore && page.commits.length > 0
+  } catch (failure) {
+    error = errorMessage(failure)
+  }
+
+  if (token !== loadToken) return
+  if (keepCount && dragStart) {
+    // The drag began during the read. Reload with the range selected at release.
+    await dragStart.finished
+    if (token === loadToken) await reloadLog(keepCount, restore)
+    return
+  }
+  rows = nextRows
+  hasMore = nextHasMore
+  loadError = error
+  loading = false
+  recompute()
+  if (error !== null) {
     renderRows()
     clearTimeout(detailsTimer)
     ++detailsToken
     showDetailsPlaceholder('')
     return
   }
-  loading = false
-  recompute()
   const previousSelection = selected.size
   for (const hash of selected) if (!indexByHash.has(hash)) selected.delete(hash)
   if (selectHead || (restore && previousSelection > 0 && !selected.size)) {
@@ -561,6 +576,7 @@ async function start(): Promise<void> {
       viewKey = null
       fileTree = null
       ++loadToken
+      finishCommitDrag(false)
       rows = []
       refs = null
       loadError = result.reason
@@ -894,23 +910,35 @@ function commitRowIndex(event: MouseEvent): number {
   return row ? Number(row.dataset.index) : -1
 }
 
-let dragStart: { pointerId: number; index: number; y: number; log: number } | undefined
+let dragStart: { pointerId: number; index: number; y: number; finished: Promise<void>; finish(): void } | undefined
 let didDrag = false
+
+function finishCommitDrag(commitSelection: boolean): void {
+  const drag = dragStart
+  if (!drag) return
+  dragStart = undefined
+  if (viewport.hasPointerCapture(drag.pointerId)) viewport.releasePointerCapture(drag.pointerId)
+  drag.finish()
+  if (commitSelection && didDrag) selectionChanged()
+}
+
 viewport.addEventListener('pointerdown', (event) => {
   const index = commitRowIndex(event)
-  dragStart = undefined
+  finishCommitDrag(false)
   didDrag = false
   if (!rows[index]) return
   viewport.focus({ preventScroll: true })
   if (event.button === 2) {
     if (!selected.has(rows[index].hash)) selectOnly(index)
   } else if (event.button === 0 && event.pointerType === 'mouse' && !event.shiftKey && !event.ctrlKey && !event.metaKey) {
-    dragStart = { pointerId: event.pointerId, index, y: event.clientY, log: loadToken }
+    let finish = () => {}
+    const finished = new Promise<void>((resolve) => { finish = resolve })
+    dragStart = { pointerId: event.pointerId, index, y: event.clientY, finished, finish }
   }
 })
 
 viewport.addEventListener('pointermove', (event) => {
-  if (!dragStart || dragStart.pointerId !== event.pointerId || dragStart.log !== loadToken || event.buttons !== 1) return
+  if (!dragStart || dragStart.pointerId !== event.pointerId || event.buttons !== 1) return
   const rect = viewport.getBoundingClientRect()
   const y = clamp(event.clientY - rect.top, 0, viewport.clientHeight - 1)
   const to = clamp(Math.floor((viewport.scrollTop + y) / ROW_HEIGHT), 0, rows.length - 1)
@@ -925,12 +953,12 @@ viewport.addEventListener('pointermove', (event) => {
 })
 
 const finishDrag = (event: PointerEvent) => {
-  if (dragStart?.pointerId !== event.pointerId) return
-  if (didDrag && dragStart.log === loadToken) selectionChanged()
-  dragStart = undefined
+  if (dragStart?.pointerId === event.pointerId) finishCommitDrag(true)
 }
-viewport.addEventListener('pointerup', finishDrag)
-viewport.addEventListener('pointercancel', finishDrag)
+addEventListener('pointerup', finishDrag)
+addEventListener('pointercancel', finishDrag)
+viewport.addEventListener('lostpointercapture', finishDrag)
+addEventListener('blur', () => finishCommitDrag(true))
 
 viewport.addEventListener('click', (event) => {
   if (didDrag) return

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.2 — 2026-11-30
+
+The refresh when Git Log gains focus now lets an in-progress commit drag finish, so the first drag
+selects the full range.
+
 ## 0.6.1 — 2026-11-30
 
 Git Log keeps changed-file folders collapsed as you move between commits, select a range, and
