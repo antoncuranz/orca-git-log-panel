@@ -1,12 +1,28 @@
 import { relative } from 'node:path'
 import type { OrcaWorkerApi } from 'orca/worker'
-import type { DiffTabRequest } from '../shared/protocol.ts'
+import type { CommitTabRequest, DiffTabRequest } from '../shared/protocol.ts'
 import type { Git } from './git.ts'
 import { EMPTY_TREE } from './log.ts'
 import type { Workspace } from './repo.ts'
 
 /** Orca's own diff tab for a file between two commits (host API 1.11). */
 const OPEN_COMMIT_DIFF = 'editor.openCommitDiff'
+
+export function supportsCommitPreviews(orca: OrcaWorkerApi): boolean {
+  return orca.host.has('editor.openCommitChanges')
+}
+
+export async function openNativeCommit(orca: OrcaWorkerApi, workspace: Workspace, req: CommitTabRequest): Promise<boolean> {
+  if (relative(req.root, workspace.path) !== '') return false
+  const call = orca.host.call as (method: string, params: unknown) => Promise<unknown>
+  await call('editor.openCommitChanges', {
+    workspaceId: workspace.id,
+    commit: req.hash,
+    ...(typeof req.subject === 'string' ? { subject: req.subject.slice(0, 4096) } : {}),
+    preview: req.preview === true
+  })
+  return true
+}
 
 const STATUS: Record<string, 'added' | 'deleted' | 'renamed' | 'copied'> = { A: 'added', D: 'deleted', R: 'renamed', C: 'copied' }
 
@@ -29,7 +45,8 @@ export async function openNativeDiff(orca: OrcaWorkerApi, git: Git, workspace: W
       commit,
       base: base === EMPTY_TREE ? null : base,
       status: STATUS[file.status[0]] ?? 'modified',
-      ...(subject ? { subject } : {})
+      ...(subject ? { subject } : {}),
+      ...(req.preview && supportsCommitPreviews(orca) ? { preview: true } : {})
     })
     return true
   } catch {

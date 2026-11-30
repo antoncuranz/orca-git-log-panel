@@ -4,6 +4,7 @@ import type {
   ActionResult,
   CheckResult,
   CommitDetails,
+  CommitTabRequest,
   DiffTabRequest,
   FileChange,
   FileDiff,
@@ -58,6 +59,7 @@ export const api = {
   check: (root: string, kind: RewriteKind, hashes: string[]): Promise<CheckResult> =>
     orca.plugin.request('action.check', { root, kind, hashes }, LONG),
   run: (root: string, action: ActionRequest): Promise<ActionResult> => orca.plugin.request('action.run', { root, action }, LONG),
+  openCommitTab: (request: CommitTabRequest): Promise<{ ok: boolean; reason?: string }> => orca.plugin.request('commit.openTab', request),
   openDiffTab: (request: DiffTabRequest): Promise<{ ok: boolean; reason?: string }> => orca.plugin.request('diff.openTab', request)
 }
 

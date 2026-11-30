@@ -206,6 +206,15 @@ export interface DiffTabRequest {
   files: FileChange[]
   index: number
   workspaceId?: string
+  preview?: boolean
+}
+
+export interface CommitTabRequest {
+  root: string
+  hash: string
+  subject: string
+  workspaceId?: string
+  preview: boolean
 }
 
 declare module 'orca' {
@@ -214,6 +223,7 @@ declare module 'orca' {
     'repo.refs': { input: { root: string }; output: RefsResult }
     'repo.watch': { input: { root: string }; output: { ok: boolean } }
     'log.page': { input: { root: string; filter: LogFilter; skip: number; limit?: number }; output: LogPage }
+    'commit.openTab': { input: CommitTabRequest; output: { ok: boolean; reason?: string } }
     'commit.details': { input: { root: string; hash: string }; output: CommitDetails }
     'file.diff': { input: { root: string; hash: string; path: string; oldPath?: string; base?: string; tip?: string; wholeFile?: boolean }; output: FileDiff }
     'patch.create': { input: { root: string; hashes: string[]; path?: string; overwrite?: boolean }; output: PatchResult }

@@ -32,7 +32,7 @@ export function validDiffRequest(input: unknown): DiffTabRequest {
   })
   const index = Math.floor(Number(req.index))
   if (!(index >= 0 && index < files.length)) throw new Error('Invalid diff request.')
-  return { root: req.root, hash: req.hash, files, index, ...(isText(req.workspaceId) ? { workspaceId: req.workspaceId } : {}) }
+  return { root: req.root, hash: req.hash, files, index, ...(isText(req.workspaceId) ? { workspaceId: req.workspaceId } : {}), ...(req.preview === true ? { preview: true } : {}) }
 }
 
 /** The local workspace to put the anchor in: the one asked for, else the one rooted at `root`. */
@@ -49,7 +49,7 @@ export function writeDiffAnchor(workspacePath: string, req: DiffTabRequest): str
   const dir = join(workspacePath, DIFF_DIR)
   mkdirSync(dir, { recursive: true })
   const name = diffAnchorName(req.files, req.index, req.hash)
-  const { workspaceId: _, ...content } = req
+  const { workspaceId: _, preview: _preview, ...content } = req
   writeFileSync(join(dir, name), `${JSON.stringify(content)}\n`)
   const old = readdirSync(dir)
     .filter((file) => file.endsWith('.gitdiff') && file !== name)

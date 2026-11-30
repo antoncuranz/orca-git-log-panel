@@ -10,6 +10,7 @@ import { createFilterBar } from './filters.ts'
 import { reachableFrom, refLabels, relativeDate, fullDate, shortHash } from './format.ts'
 import { computeGraph, graphSvg, ROW_HEIGHT, type GraphRow } from './graph.ts'
 import { showMenu, type MenuEntry } from './menu.ts'
+import { commitFolders, readLogView, writeLogView, type SavedLogView } from './log-view-storage.ts'
 
 const MODE = document.body.dataset.mode === 'editor' ? 'editor' : 'panel'
 const PREFS_KEY = `git-log.prefs.${MODE}`
@@ -69,6 +70,7 @@ const DEFAULT_BRANCHES = ['HEAD']
 let filter: LogFilter = { branches: DEFAULT_BRANCHES }
 /** Select HEAD's commit once the log of a newly opened repository loads. */
 let selectHead = false
+let viewKey: string | null = null
 const selected = new Set<string>()
 let anchor = -1
 let cursor = -1
@@ -370,9 +372,13 @@ viewport.addEventListener('scroll', renderRows, { passive: true })
 
 // ---------- Loading ----------
 
-async function reloadLog(keepCount = false): Promise<void> {
+async function reloadLog(keepCount = false, restore?: SavedLogView): Promise<void> {
   if (!repo) return
   const token = ++loadToken
+  const root = repo.root
+  const logFilter = filter
+  const savedView = restore ?? (keepCount && !rows.length && viewKey ? readLogView(viewKey) : undefined)
+  const previousDepth = savedView?.depth ?? (keepCount ? rows.length : 0)
   loading = true
   loadError = null
   if (!keepCount) {
@@ -382,20 +388,41 @@ async function reloadLog(keepCount = false): Promise<void> {
   renderRows()
   const limit = keepCount && rows.length > 300 ? Math.min(rows.length, 2000) : undefined
   try {
-    const page = await api.page(repo.root, filter, 0, limit)
+    let page = await api.page(root, logFilter, 0, limit)
     if (token !== loadToken) return
-    rows = page.commits
-    hasMore = page.hasMore
+    const commits = [...page.commits]
+    const missing = new Set(restore?.hashes ?? (keepCount ? selected : []))
+    commits.forEach(({ hash }) => missing.delete(hash))
+    const restoreLimit = previousDepth + page.commits.length
+    while (missing.size && page.hasMore && commits.length < restoreLimit) {
+      page = await api.page(root, logFilter, commits.length)
+      if (token !== loadToken) return
+      if (!page.commits.length) break
+      for (const commit of page.commits) {
+        commits.push(commit)
+        missing.delete(commit.hash)
+      }
+    }
+    rows = commits
+    hasMore = page.hasMore && page.commits.length > 0
   } catch (error) {
     if (token !== loadToken) return
     rows = []
     hasMore = false
     loadError = errorMessage(error)
+    loading = false
+    recompute()
+    renderRows()
+    clearTimeout(detailsTimer)
+    ++detailsToken
+    renderPlaceholder(detailsPane, '')
+    return
   }
   loading = false
   recompute()
-  for (const hash of [...selected]) if (!indexByHash.has(hash)) selected.delete(hash)
-  if (selectHead) {
+  const previousSelection = selected.size
+  for (const hash of selected) if (!indexByHash.has(hash)) selected.delete(hash)
+  if (selectHead || (restore && previousSelection > 0 && !selected.size)) {
     selectHead = false
     const head = indexByHash.get(repo.head.hash ?? '')
     if (head !== undefined && !selected.size) {
@@ -403,8 +430,13 @@ async function reloadLog(keepCount = false): Promise<void> {
       anchor = head
     }
   }
-  cursor = selected.size ? Math.min(...[...selected].map((h) => indexByHash.get(h)!)) : -1
-  if (anchor >= rows.length) anchor = cursor
+  cursor = rows.findIndex(({ hash }) => selected.has(hash))
+  if (savedView || anchor >= rows.length) anchor = cursor
+  if (savedView && cursor >= 0) {
+    sizer.style.height = `${rows.length * ROW_HEIGHT}px`
+    ensureVisible(cursor)
+  }
+  saveLogView()
   renderRows()
   updateDetails()
 }
@@ -448,7 +480,9 @@ async function refreshAll(): Promise<void> {
   if (refreshing) return refreshing
   refreshing = (async () => {
     if (!repo) return start()
-    const result = await api.resolve(repo.root).catch((error) => ({ ok: false as const, reason: errorMessage(error) }))
+    const root = repo.root
+    const result = await api.resolve(root).catch((error) => ({ ok: false as const, reason: errorMessage(error) }))
+    if (repo?.root !== root) return
     if (!result.ok) {
       loadError = result.reason
       renderEmpty()
@@ -470,21 +504,32 @@ const scheduleRefresh = (delay = 200) => {
 }
 
 function setRepo(next: RepoInfo): void {
-  const same = repo?.root === next.root
+  const key = JSON.stringify([MODE, next.workspaceId ?? docWorkspaceId, next.root])
+  const same = repo !== null && viewKey === key
   repo = next
+  viewKey = key
   loadError = null
+  let restore: SavedLogView | undefined
   if (!same) {
+    restore = readLogView(key)
     selected.clear()
+    restore?.hashes.forEach((hash) => selected.add(hash))
+    clearTimeout(detailsTimer)
+    ++detailsToken
+    renderPlaceholder(detailsPane, '')
     anchor = cursor = -1
-    selectHead = true
-    filter = { ...filter, branches: DEFAULT_BRANCHES }
+    selectHead = !restore
+    filter = { ...(restore?.filter ?? { branches: DEFAULT_BRANCHES }), regex: prefs.regex, matchCase: prefs.matchCase }
+    clearTimeout(searchTimer)
+    searchInput.value = filter.text ?? ''
+    filterBar.update()
     viewport.scrollTop = 0
     document.title = `Git Log: ${next.name}`
     void api.watch(next.root).catch(() => undefined)
   }
   if (next.operation) showOperationBanner()
   void loadRefs()
-  void reloadLog(same)
+  void reloadLog(same, restore)
 }
 
 async function start(): Promise<void> {
@@ -509,13 +554,15 @@ async function start(): Promise<void> {
     if (result.ok) setRepo(result.repo)
     else {
       repo = null
+      viewKey = null
+      ++loadToken
       rows = []
       refs = null
       loadError = result.reason
       recompute()
       renderTree()
       renderRows()
-      renderPlaceholder(detailsPane, '')
+      updateDetails()
     }
   } catch (error) {
     loadError = errorMessage(error)
@@ -533,6 +580,7 @@ function applyFilter(change: Partial<LogFilter>): void {
   }
   filterBar.update()
   renderTree()
+  saveLogView()
   void reloadLog()
 }
 
@@ -771,8 +819,22 @@ function ensureVisible(index: number): void {
   else if (top + ROW_HEIGHT > viewport.scrollTop + viewport.clientHeight) viewport.scrollTop = top + ROW_HEIGHT - viewport.clientHeight
 }
 
+function saveLogView(): void {
+  if (viewKey) writeLogView(viewKey, { hashes: selectedHashes(), filter, depth: rows.length })
+}
+
+function paintSelection(): void {
+  for (const row of sizer.querySelectorAll<HTMLElement>('.row')) {
+    const hash = rows[Number(row.dataset.index)]?.hash
+    const active = hash !== undefined && selected.has(hash)
+    row.classList.toggle('selected', active)
+    row.setAttribute('aria-selected', String(active))
+  }
+}
+
 function selectionChanged(): void {
-  renderRows()
+  paintSelection()
+  saveLogView()
   updateDetails()
 }
 
@@ -785,14 +847,17 @@ function selectOnly(index: number): void {
   selectionChanged()
 }
 
-function selectRange(to: number, additive: boolean): void {
+function selectRange(to: number, additive: boolean, drag = false): void {
   if (to < 0 || to >= rows.length) return
   if (anchor < 0) anchor = to
   if (!additive) selected.clear()
   for (let i = Math.min(anchor, to); i <= Math.max(anchor, to); i++) selected.add(rows[i].hash)
   cursor = to
-  ensureVisible(to)
-  selectionChanged()
+  if (drag) paintSelection()
+  else {
+    ensureVisible(to)
+    selectionChanged()
+  }
 }
 
 async function jumpTo(hash: string): Promise<void> {
@@ -819,25 +884,74 @@ async function jumpTo(hash: string): Promise<void> {
   viewport.focus({ preventScroll: true })
 }
 
-viewport.addEventListener('mousedown', (event) => {
-  const row = (event.target as HTMLElement).closest<HTMLElement>('.row')
-  if (!row) return
-  const index = Number(row.dataset.index)
-  const hash = rows[index]?.hash
-  if (!hash) return
+function commitRowIndex(event: MouseEvent): number {
+  const row = (event.target as Element).closest<HTMLElement>('.row')
+  return row ? Number(row.dataset.index) : -1
+}
+
+let dragStart: { pointerId: number; index: number; y: number; log: number } | undefined
+let didDrag = false
+viewport.addEventListener('pointerdown', (event) => {
+  const index = commitRowIndex(event)
+  dragStart = undefined
+  didDrag = false
+  if (!rows[index]) return
   viewport.focus({ preventScroll: true })
   if (event.button === 2) {
-    if (!selected.has(hash)) selectOnly(index)
-    return
+    if (!selected.has(rows[index].hash)) selectOnly(index)
+  } else if (event.button === 0 && event.pointerType === 'mouse' && !event.shiftKey && !event.ctrlKey && !event.metaKey) {
+    dragStart = { pointerId: event.pointerId, index, y: event.clientY, log: loadToken }
   }
-  if (event.button !== 0) return
+})
+
+viewport.addEventListener('pointermove', (event) => {
+  if (!dragStart || dragStart.pointerId !== event.pointerId || dragStart.log !== loadToken || event.buttons !== 1) return
+  const rect = viewport.getBoundingClientRect()
+  const y = clamp(event.clientY - rect.top, 0, viewport.clientHeight - 1)
+  const to = clamp(Math.floor((viewport.scrollTop + y) / ROW_HEIGHT), 0, rows.length - 1)
+  if (!didDrag) {
+    if (to === dragStart.index || Math.abs(event.clientY - dragStart.y) < 5) return
+    viewport.setPointerCapture(event.pointerId)
+    anchor = dragStart.index
+    cursor = -1
+    didDrag = true
+  }
+  if (to !== cursor) selectRange(to, false, true)
+})
+
+const finishDrag = (event: PointerEvent) => {
+  if (dragStart?.pointerId !== event.pointerId) return
+  if (didDrag && dragStart.log === loadToken) selectionChanged()
+  dragStart = undefined
+}
+viewport.addEventListener('pointerup', finishDrag)
+viewport.addEventListener('pointercancel', finishDrag)
+
+viewport.addEventListener('click', (event) => {
+  if (didDrag) return
+  const index = commitRowIndex(event)
+  const commit = rows[index]
+  if (!commit) return
   if (event.shiftKey) selectRange(index, event.ctrlKey || event.metaKey)
   else if (event.ctrlKey || event.metaKey) {
-    if (selected.has(hash)) selected.delete(hash)
-    else selected.add(hash)
+    if (selected.has(commit.hash)) selected.delete(commit.hash)
+    else selected.add(commit.hash)
     anchor = cursor = index
     selectionChanged()
-  } else selectOnly(index)
+  } else if (event.detail <= 1 || !selected.has(commit.hash)) {
+    selectOnly(index)
+    showCommitDiff(commit, true)
+  }
+})
+
+viewport.addEventListener('dblclick', (event) => {
+  if (didDrag || event.shiftKey || event.ctrlKey || event.metaKey) return
+  const index = commitRowIndex(event)
+  const commit = rows[index]
+  if (commit) {
+    if (selected.size !== 1 || !selected.has(commit.hash)) selectOnly(index)
+    showCommitDiff(commit, false)
+  }
 })
 
 viewport.addEventListener('contextmenu', (event) => {
@@ -872,6 +986,12 @@ viewport.addEventListener('keydown', (event) => {
     case 'End':
       move(rows.length - 1)
       break
+    case 'Enter': {
+      const commit = rows[indexByHash.get(selectedHashes()[0]) ?? -1]
+      if (selected.size !== 1 || !commit) return
+      showCommitDiff(commit, false)
+      break
+    }
     case 'a':
     case 'A':
       if (!mod) return
@@ -912,15 +1032,52 @@ function copyHashes(): void {
 
 // ---------- Details ----------
 
-/** Opens the file's changes in their own editor tab; falls back to the in-frame viewer (no workspace, web client). */
-async function showDiff(root: string, hash: string, files: FileChange[], index: number): Promise<void> {
+let diffOpen = Promise.resolve()
+let diffOpenId = 0
+
+function enqueueDiff(preview: boolean, run: () => Promise<void>): void {
+  const id = ++diffOpenId
+  const key = viewKey
+  diffOpen = diffOpen.then(async () => {
+    if (key !== viewKey || (preview && id !== diffOpenId)) return
+    try {
+      await run()
+    } catch (error) {
+      if (key === viewKey && id === diffOpenId) showBanner(errorMessage(error), 'error')
+    }
+  })
+}
+
+function showCommitDiff(commit: CommitRow, preview: boolean): void {
+  if (!repo) return
+  const workspaceId = repo.workspaceId ?? docWorkspaceId
+  const root = repo.root
+  enqueueDiff(preview, async () => {
+    await api.openCommitTab({ root, workspaceId: workspaceId ?? undefined, hash: commit.hash, subject: commit.subject, preview })
+  })
+}
+
+function showDiff(root: string, hash: string, files: FileChange[], index: number, preview: boolean): void {
+  const workspaceId = repo?.workspaceId ?? docWorkspaceId
+  enqueueDiff(preview, () => openFileDiff(root, hash, files, index, workspaceId, preview))
+}
+
+/** Opens the file's changes in their own editor tab; falls back to the in-frame viewer. */
+async function openFileDiff(
+  root: string,
+  hash: string,
+  files: FileChange[],
+  index: number,
+  workspaceId: string | null,
+  preview: boolean
+): Promise<void> {
   try {
-    const workspaceId = repo?.workspaceId ?? docWorkspaceId
-    const result = await api.openDiffTab({ root, hash, files, index, ...(workspaceId ? { workspaceId } : {}) })
+    const result = await api.openDiffTab({ root, hash, files, index, preview, ...(workspaceId ? { workspaceId } : {}) })
     if (result.ok) return
   } catch {
     // Fall through to the in-frame viewer.
   }
+  if (repo?.root !== root) return
   openDiff({
     root,
     hash,
@@ -940,18 +1097,19 @@ let detailsTimer: ReturnType<typeof setTimeout> | undefined
 let detailsToken = 0
 function updateDetails(): void {
   clearTimeout(detailsTimer)
+  const token = ++detailsToken
   const hashes = selectedHashes()
   if (!repo || !hashes.length) {
     renderPlaceholder(detailsPane, repo ? 'Select a commit to see its details.' : '')
     return
   }
-  const token = ++detailsToken
   const root = repo.root
+  const key = viewKey
   if (hashes.length > 1) {
     const commits = hashes.map((hash) => rows[indexByHash.get(hash)!]).filter(Boolean)
     const host = {
       select: (hash: string) => void jumpTo(hash),
-      openDiff: (files: FileChange[], index: number) => void showDiff(root, hashes[0], files, index)
+      openDiff: (files: FileChange[], index: number, preview: boolean) => showDiff(root, hashes[0], files, index, preview)
     }
     if (hashes.length > 200) {
       renderMany(detailsPane, commits, 'Select at most 200 commits to see the files they changed.', host)
@@ -975,7 +1133,8 @@ function updateDetails(): void {
       if (token === detailsToken)
         renderDetails(detailsPane, details, {
           select: (hash) => void jumpTo(hash),
-          openDiff: (index) => void showDiff(root, details.hash, details.files, index)
+          openDiff: (index, preview) => showDiff(root, details.hash, details.files, index, preview),
+          folders: commitFolders(key, details.hash)
         })
     } catch (error) {
       if (token === detailsToken) renderPlaceholder(detailsPane, errorMessage(error))
@@ -1229,8 +1388,8 @@ orca.plugin.on('repo.changed', ({ root }: { root: string }) => {
 if (MODE === 'panel') {
   // The first event is the current context (already handled by start()); later ones mean focus moved.
   let lastContext: string | null = null
-  orca.on('workspace.changed', ({ context }: { context: { branch: string; displayName: string } | null }) => {
-    const key = context ? `${context.displayName}\n${context.branch}` : ''
+  orca.on('workspace.changed', ({ context }: { context: { workspaceId?: string; branch: string; displayName: string } | null }) => {
+    const key = context ? `${context.workspaceId ?? context.displayName}\n${context.branch}` : ''
     const first = lastContext === null
     if (key === lastContext) return
     lastContext = key
@@ -1242,7 +1401,7 @@ let lastFocusRefresh = 0
 addEventListener('focus', () => {
   if (Date.now() - lastFocusRefresh < 3000) return
   lastFocusRefresh = Date.now()
-  if (repo) scheduleRefresh(50)
+  if (repo && !loading) scheduleRefresh(50)
 })
 
 bindEditorFont()

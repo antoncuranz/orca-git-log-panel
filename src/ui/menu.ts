@@ -93,6 +93,7 @@ export function showMenu(x: number, y: number, entries: MenuEntry[], restoreFocu
       {
         class: `menu-item${entry.disabled ? ' disabled' : ''}`,
         role: 'menuitem',
+        'aria-disabled': entry.disabled ? 'true' : undefined,
         title: entry.disabled ? entry.hint : undefined,
         onmouseenter: () => setActive(index),
         onmouseleave: () => setActive(-1),
@@ -110,7 +111,7 @@ export function showMenu(x: number, y: number, entries: MenuEntry[], restoreFocu
     if (!enabled.length) return
     const pos = enabled.indexOf(active)
     if (event.key === 'ArrowDown') setActive(enabled[(pos + 1) % enabled.length])
-    else if (event.key === 'ArrowUp') setActive(enabled[(pos - 1 + enabled.length) % enabled.length])
+    else if (event.key === 'ArrowUp') setActive(enabled[pos <= 0 ? enabled.length - 1 : pos - 1])
     else if (event.key === 'Enter' || event.key === ' ') choose(active)
     else return
     event.preventDefault()

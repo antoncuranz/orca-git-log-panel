@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.0 — 2026-11-30
+
+Git Log remembers your selected commits, filters and collapsed folders when you switch sidebar tabs. On Orca builds that support commit previews, click a commit or changed file to reuse an italic diff tab, or double-click it to keep it open. Drag across the log to select a range of commits, and use Open file in Orca's commit diff to jump to a file in the current checkout. Context menus now match Orca's menus, and toolbar buttons show a pointer cursor.
+
 ## 0.5.0 — 2026-11-28
 
 On an Orca that offers the plugin method `editor.openCommitDiff` (host API 1.11), clicking a changed
