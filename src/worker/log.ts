@@ -1,3 +1,4 @@
+import { MAX_SELECTION } from '../shared/protocol.ts'
 import type { BranchRef, CommitDetails, CommitRow, FileChange, LogFilter, LogPage, RefsResult } from '../shared/protocol.ts'
 import type { Git } from './git.ts'
 import { operationInProgress } from './rebase.ts'
@@ -225,7 +226,6 @@ async function addSelectionCounts(git: Git, files: FileChange[]): Promise<FileCh
 
 /** The tree of a repository with no files, the base of a root commit's changes. */
 export const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904'
-export const MAX_SELECTION = 200
 
 /**
  * The files a set of commits changed, each diffed from before the oldest selected commit touching it

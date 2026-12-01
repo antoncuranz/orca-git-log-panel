@@ -1,4 +1,6 @@
-// The panel/editor <-> worker contract. Both sides import these types; nothing here runs.
+// The panel/editor <-> worker contract.
+
+export const MAX_SELECTION = 200
 
 export interface RepoInfo {
   root: string
