@@ -1,3 +1,4 @@
+import { MAX_SELECTION } from '../shared/protocol.ts'
 import type { ActionRequest, ActionResult, BranchRef, CommitRow, FileChange, LogFilter, RefsResult, RepoInfo, RepoResult, RewriteKind, WorkspaceChoice } from '../shared/protocol.ts'
 import { api, copyText, errorMessage, orca } from './api.ts'
 import { renderBranches } from './branches.ts'
@@ -973,7 +974,6 @@ viewport.addEventListener('click', (event) => {
     selectionChanged()
   } else if (event.detail <= 1 || !selected.has(commit.hash)) {
     selectOnly(index)
-    showCommitDiff(commit, true)
   }
 })
 
@@ -983,7 +983,7 @@ viewport.addEventListener('dblclick', (event) => {
   const commit = rows[index]
   if (commit) {
     if (selected.size !== 1 || !selected.has(commit.hash)) selectOnly(index)
-    showCommitDiff(commit, false)
+    showCommitDiff(commit, true)
   }
 })
 
@@ -1104,13 +1104,14 @@ async function openFileDiff(
   workspaceId: string | null,
   preview: boolean
 ): Promise<void> {
+  if (selected.size > MAX_SELECTION) return
   try {
     const result = await api.openDiffTab({ root, hash, files, index, preview, ...(workspaceId ? { workspaceId } : {}) })
     if (result.ok) return
   } catch {
     // Fall through to the in-frame viewer.
   }
-  if (repo?.root !== root) return
+  if (repo?.root !== root || selected.size > MAX_SELECTION) return
   openDiff({
     root,
     hash,
@@ -1161,8 +1162,8 @@ function updateDetails(): void {
     }
     const showMany = (files: FileChange[] | string) =>
       showDetailsWhenChanged([key, 'selection', commits, files], () => renderMany(detailsPane, commits, files, host))
-    if (hashes.length > 200) {
-      showMany('Select at most 200 commits to see the files they changed.')
+    if (hashes.length > MAX_SELECTION) {
+      showMany(`Select at most ${MAX_SELECTION} commits to see the files they changed.`)
       return
     }
     // The previous tree stays until the new one replaces it, so the two can be compared.

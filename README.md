@@ -37,8 +37,9 @@ a details pane with file diffs, and a right-click menu to rewrite history on a m
   colors, lines added and removed per file (single-child folders joined, file counts, fold/unfold,
   expand/collapse all). When the log and details area (the branch pane not counted) is narrower than
   768 pixels, the pane moves under the log.
-- **Diff viewer**: on Orca builds that offer `editor.openCommitChanges`, click a commit or changed file
-  to open a replaceable preview diff. Double-click it or press Enter to keep the diff open. Use
+- **Diff viewer**: on Orca builds that offer `editor.openCommitChanges`, single-click a commit to select it and
+  double-click to open a replaceable preview diff. Click a changed file to preview it or double-click
+  the file to keep its diff open. Press Enter on a commit or file to open a permanent diff. Use
   **Open file** in Orca's individual commit diff to jump to the file in the current checkout.
   On older builds, click a changed file to open what the commit changed
   in its own editor tab, side by side or unified, with changed words highlighted. Toggle **Whole file** for full context,

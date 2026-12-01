@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.3 — 2026-12-01
+
+Click a commit to select it and double-click to open its diff in a replaceable preview tab. Selections above the 200-commit file-list limit no longer open the custom diff viewer.
+
 ## 0.6.2 — 2026-11-30
 
 The refresh when Git Log gains focus now lets an in-progress commit drag finish, so the first drag
